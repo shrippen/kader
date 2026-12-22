@@ -228,7 +228,10 @@ def _known_cost(sizes, known):
 
 
 def is_known(info, res, known):
-    """Trifft die gemessene Rollengroesse das Vorwissen? Dann ist sie auch ohne Massstab bestaetigt."""
+    """Trifft die gemessene Rollengroesse das Vorwissen? Dann ist sie auch ohne Massstab bestaetigt. Nicht unter
+    KNOWN_WEIGHT: dort hat womoeglich das Vorwissen selbst die Groesse gewaehlt."""
+    if min(info["score_w"], info["score_h"]) < KNOWN_WEIGHT:
+        return False
     sizes, long_side = (info["long_px"], info["short_px"]), max(res["img_w"], res["img_h"])
     return bool(known) and all(abs(px / (part * long_side) - 1) <= KNOWN_TOL for px, part in zip(sizes, known))
 

@@ -185,6 +185,12 @@ class WeakRollTest(_Rolls):
         self.assertEqual(self.methods(0.94), [False])
         self.assertEqual(self.methods(1.06), [False])
 
+    def test_almost_no_edges_confirm_nothing(self):
+        picture = {"img_w": 2000, "img_h": 1333}
+        for score, expected in ((0.02, False), (0.2, True)):
+            info = {"long_px": 1800, "short_px": 1200, "score_w": score, "score_h": 0.2}
+            self.assertIs(frame_edges.is_known(info, picture, (0.9, 0.6)), expected)
+
 
 class RollSizeTest(unittest.TestCase):
     """Zwei gleich starke Kantenpaare: das Vorwissen entscheidet; eine klare Kante schlaegt es."""

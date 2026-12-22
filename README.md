@@ -102,8 +102,8 @@ Mit „Fertig“ merkt sich Kader je Kleinbild-Rolle die Rahmengröße als Antei
 Sind sich die letzten Rollen derselben Kamera einig (mindestens zwei, höchstens 3 % Abstand), hilft diese Größe bei
 neuen Rollen, deren Perforation keinen Maßstab liefert, vor allem bei kurzen oder unterbelichteten: Sie entscheidet
 zwischen ähnlich starken Kanten, und eine schwach gemessene Größe gilt, wenn sie mit ihr übereinstimmt. Klare Kanten
-gehen vor. Änderst du den Abstand der Kamera, ruht das Vorwissen ab der ersten fertigen Rolle im neuen Abstand, bis sich
-die letzten Rollen wieder einig sind.
+gehen vor. Änderst du den Abstand der Kamera, ruht das Vorwissen ab der ersten fertigen Rolle mit mindestens drei Bildern
+im neuen Abstand, bis sich die letzten Rollen wieder einig sind.
 
 Die Datei `known_rolls.json` bleibt auf deinem Rechner (Linux `~/.config/kader/`, Windows `%APPDATA%\kader\`) und
 enthält weder Datei- noch Ordnernamen; löschen setzt das Vorwissen zurück. Ohne Kamera in den Bilddaten (so bei RAWs,
