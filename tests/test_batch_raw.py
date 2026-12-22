@@ -88,7 +88,7 @@ class BatchRawTest(unittest.TestCase):
         with unittest.mock.patch("companion.programs.find", return_value=None), \
                 unittest.mock.patch("shutil.which", return_value=None):
             _, err = self.run_batch([self.file("A/IMG_1.ARW", "x")])
-        self.assertIn("darktable-cli", err)
+        self.assertEqual(err.count("WARN: Export: darktable-cli nicht gefunden"), 1)
         self.assertIn("BATCHDONE green=0 yellow=0 red=0", err)
 
 

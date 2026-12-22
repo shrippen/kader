@@ -124,8 +124,10 @@ def export_many(jobs, on_done, workers=4):
     wird je Bild aufgerufen (aus einem Arbeitsthread)."""
     dt_cli = find_darktable_cli()
     if not dt_cli:
+        missing = messages.msg("err_dt_missing")
+        print(f"WARN: Export: {messages.text(missing, 'de')}", file=sys.stderr, flush=True)
         for iid, _, _ in jobs:
-            on_done(iid, None, messages.msg("err_dt_missing"))
+            on_done(iid, None, missing)
         return
     work = tempfile.mkdtemp(prefix="autocrop_export_")
     try:
