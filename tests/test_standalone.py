@@ -1030,7 +1030,8 @@ class LauncherTest(Tmp):
 
     def test_failure_is_shown_with_captured_output(self):
         # leerer Ordner: kader open meldet den Fehler auf stderr, ohne Konsole waere er unsichtbar
-        self.assertEqual(self.launcher.main([self.tmp]), 1)
+        with unittest.mock.patch.dict(os.environ, KADER_LANG="de"):
+            self.assertEqual(self.launcher.main([self.tmp]), 1)
         self.assertEqual(len(self.errors), 1)
         self.assertIn("Fehler", self.errors[0])
 
