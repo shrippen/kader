@@ -10,6 +10,7 @@ import sys
 import tempfile
 import unittest
 import unittest.mock
+from http.client import BadStatusLine
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -57,7 +58,11 @@ class UpdatesTest(unittest.TestCase):
     def test_hint_and_plain_request(self):
         updates.set_enabled(True)
         self.assertEqual(updates.check()["hint"], NEWER)
-        self.net.assert_called_once_with("https://shrippen.github.io/versions.json", timeout=updates.TIMEOUT_S)
+        self.assertEqual(self.net.call_count, 1)
+        request = self.net.call_args.args[0]
+        self.assertEqual(request.full_url, "https://shrippen.github.io/versions.json")
+        self.assertEqual(request.headers, {"User-agent": "Kader"})
+        self.assertIsNone(request.data)
 
     def test_once_a_day(self):
         updates.set_enabled(True)
@@ -72,7 +77,9 @@ class UpdatesTest(unittest.TestCase):
 
     def test_failure_is_silent_and_counts_as_the_request_of_the_day(self):
         updates.set_enabled(True)
-        for error in (OSError("kein Netz"), b"<html>", b"[]", answer(fmt=2), b'{"format": 1, "projects": {}}'):
+        for error in (OSError("kein Netz"), b"<html>", b"[]", answer(fmt=2), b'{"format": 1, "projects": {}}',
+                      BadStatusLine("kein HTTP"), b"[" * 100_000,
+                      answer({**NEWER, "version": "9" * 5000}), answer({**NEWER, "url": "https://\ud800"})):
             self.assertIsNone(self.hint(error))
         count = self.net.call_count
         updates.check()
@@ -113,6 +120,25 @@ class UpdatesTest(unittest.TestCase):
         updates.hide("99.1.0")
         self.assertIsNone(self.hint())
         self.assertEqual(self.hint(answer({**NEWER, "version": "99.2.0"}))["version"], "99.2.0")
+
+    def test_switched_off_while_waiting_stays_off(self):
+        updates.set_enabled(True)
+
+        def other_kader(*_args, **_kw):
+            updates._save({**updates._load(), "enabled": False})
+            return io.BytesIO(self.reply)
+
+        self.net.side_effect = other_kader
+        self.assertEqual(updates.check(), {"allowed": True, "enabled": False, "hint": None})
+        self.assertFalse(updates._load()["enabled"])
+
+    def test_certificates_of_the_system_without_the_built_in_path(self):
+        found = next((p for p in updates.CA_FILES if os.path.exists(p)), None)
+        if not found:
+            self.skipTest("keine Zertifikate an den ueblichen Orten")
+        nowhere = {"SSL_CERT_FILE": self.tmp + "/fehlt", "SSL_CERT_DIR": self.tmp}
+        with unittest.mock.patch.dict(os.environ, nowhere):
+            self.assertGreater(updates._context().cert_store_stats()["x509_ca"], 0)
 
     def test_no_request_if_it_cannot_be_remembered(self):
         with unittest.mock.patch.object(updates, "ON_BY_DEFAULT", True), \

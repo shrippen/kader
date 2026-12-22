@@ -3,12 +3,14 @@
     Web-Oberflaeche, Startfenster ──► check() ──(hoechstens einmal am Tag)──► versions.json
                                         └──► updates.json im Einstellungsordner
 
-Gefragt wird mit einem schlichten GET ohne Parameter; Fehler bleiben still. ``KADER_UPDATE_CHECK=0`` schaltet ganz ab.
+Gefragt wird mit einem schlichten GET ohne Parameter oder Versionsangaben; Fehler bleiben still.
+``KADER_UPDATE_CHECK=0`` schaltet ganz ab.
 Format der Antwort: overview/VERSIONS.md in shrippen.github.io.
 """
 import json
 import os
 import re
+import ssl
 import threading
 import time
 import urllib.request
@@ -24,6 +26,10 @@ INTERVAL_S = 24 * 3600
 TIMEOUT_S = 5
 MAX_BYTES = 1 << 20
 ENV = "KADER_UPDATE_CHECK"
+USER_AGENT = "Kader"        # sonst nennt urllib die Python-Version
+# Das OpenSSL im AppImage sucht nur am Ort von Debian: Debian/Arch, Fedora, openSUSE, Alpine
+CA_FILES = ("/etc/ssl/certs/ca-certificates.crt", "/etc/pki/tls/certs/ca-bundle.crt",
+            "/etc/ssl/ca-bundle.pem", "/etc/ssl/cert.pem")
 
 _lock = threading.Lock()
 
@@ -45,7 +51,8 @@ def check():
             # erst merken, dann fragen: auch ein Fehler zaehlt als die Anfrage des Tages
             known["checked_at"] = time.time()
             if _save(known):
-                known.update(_fetch() or {})
+                latest = _fetch() or {}
+                known = {**_load(), **latest}       # ein zweites Kader kann inzwischen abgeschaltet haben
                 _save(known)
         return {"allowed": allowed(), "enabled": _enabled(known), "hint": _hint(known)}
 
@@ -92,19 +99,30 @@ def _due(known):
 def _fetch():
     """{"version", "url"} der neuesten Version oder None."""
     try:
-        with urllib.request.urlopen(URL, timeout=TIMEOUT_S) as answer:
+        request = urllib.request.Request(URL, headers={"User-Agent": USER_AGENT})
+        with urllib.request.urlopen(request, timeout=TIMEOUT_S, context=_context()) as answer:
             data = json.loads(answer.read(MAX_BYTES))
         if data["format"] != FORMAT:
             return None
         latest = {key: data["projects"][PROJECT][key] for key in ("version", "url")}
-    except (OSError, ValueError, KeyError, TypeError):
+        return latest if _valid(latest) else None
+    except Exception:       # auch kein HTTP oder unsinniges JSON: der Hinweis haelt nie etwas auf
         return None
-    return latest if _valid(latest) else None
+
+
+def _context():
+    context = ssl.create_default_context()
+    if not context.cert_store_stats()["x509_ca"]:
+        for file in filter(os.path.exists, CA_FILES):
+            context.load_verify_locations(file)
+            break
+    return context
 
 
 def _valid(latest):
     return (all(isinstance(value, str) for value in latest.values())
-            and _parts(latest["version"]) is not None and latest["url"].startswith("https://"))
+            and _parts(latest["version"]) is not None and latest["url"].startswith("https://")
+            and latest["url"].isascii())
 
 
 def _hint(known):
