@@ -36,9 +36,9 @@ def _forget_angles(session):
 
 
 def _detect_again(session):
-    """Der alte Export ist um den Winkel des Profils gedreht und je nach Profil vergroessert. Ein darauf gemessener
+    """Der alte Export ist gedreht oder vergroessert, wie es das Profil verlangte. Ein darauf gemessener
     Crop passt nicht zum Profil, das "Fertig" schreibt: neu entwickeln und erkennen, auch Korrekturen von Hand."""
-    turned = [img for img in session.state["images"].values() if img.get("export") and _own_angle(img["path"])]
+    turned = [img for img in session.state["images"].values() if img.get("export") and _turned_or_enlarged(img["path"])]
     if not turned:
         return
     if session.phase in REOPENABLE:
@@ -52,9 +52,9 @@ def _detect_again(session):
     session.retry([img["id"] for img in turned])
 
 
-def _own_angle(path):
+def _turned_or_enlarged(path):
     side = pp3.sidecar_path(path)
     if not is_raw(path) or not os.path.exists(side):
-        return 0.0
+        return False
     with open(side, encoding="utf-8", errors="replace") as f:
-        return float(pp3.get_value(f.read(), "Rotation", "Degree") or 0.0)
+        return pp3.changes_frame(f.read())

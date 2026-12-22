@@ -43,11 +43,26 @@ class UpgradeTest(AngleCase):
                          ("analyzing", "pending", None, None, None))
         self.assertFalse(os.path.exists(s.path("exports", "F", "a.jpg")))
 
-    def test_straight_export_stays(self):
-        s = self.raw_session(b"[Rotation]\nDegree=0\n")
-        before = dict(s.image(1))
-        upgrade.upgrade(s)
-        self.assertEqual((s.phase, s.image(1)), ("applied", before))
+    def test_export_enlarged_by_another_correction_is_measured_again(self):
+        """AutoFill (ohne Zeile: an) vergroessert auch bei Perspektive, Verzeichnung und Objektivprofil."""
+        for profile in (b"[Perspective]\nHorizontal=10\n", b"[Distortion]\nAmount=-0.2\n",
+                        b"[LensProfile]\nLcMode=lfauto\nUseDistortion=true\n"):
+            with self.subTest(profile):
+                s = self.raw_session(profile)
+                upgrade.upgrade(s)
+                self.assertEqual(s.phase, "analyzing")
+
+    def test_export_that_fits_stays(self):
+        """Handkorrekturen bleiben, wo der alte Export zum neuen Profil passt."""
+        fill_off = b"[Common Properties for Transformations]\nAutoFill=false\n"
+        for profile in (b"[Rotation]\nDegree=0\n[Distortion]\nAmount=0\n[LensProfile]\nLcMode=none\nUseDistortion=true\n",
+                        b"[Crop]\nEnabled=true\n", fill_off + b"[Perspective]\nHorizontal=10\n",
+                        b"[Perspective]\nMethod=simple\nHorizontal=0\nCameraFocalLength=50\nControlLineValues=\n"):
+            with self.subTest(profile):
+                s = self.raw_session(profile)
+                before = dict(s.image(1))
+                upgrade.upgrade(s)
+                self.assertEqual((s.phase, s.image(1)), ("applied", before))
 
     def test_once_only(self):
         s = self.raw_session(b"[Rotation]\nDegree=1.5\n")
