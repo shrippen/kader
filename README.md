@@ -431,8 +431,9 @@ python3 kader.py --debug -o /tmp/debug_crop.jpg '/path/to/ablichtung.jpg'   # Er
 .venv/bin/python -m unittest discover -s tests                                             # Unit-/Integrationstests
 ```
 
-Die JSON-Ausgabe enthält x, y, width, height, confidence, needs_review. Browser-Test: `tests/ui_smoke.py` (benötigt
-Playwright und `Testphotos/`). `tests/test_standalone.py` deckt Ziele, Konverter-Wahl, Bildsuche und CLI ab; der
+Die JSON-Ausgabe enthält x, y, width, height, confidence, needs_review. Browser-Test: `python tests/ui_smoke.py`
+(benötigt Playwright und `playwright install chromium`, sonst `--chromium PFAD`). Er nimmt `Testphotos/Film 27`
+bzw. `--photos ORDNER`, ohne beides gezeichnete Demo-Rollen. `tests/test_standalone.py` deckt Ziele, Konverter-Wahl, Bildsuche und CLI ab; der
 rawpy-Test erzeugt dafür eine DNG (benötigt `rawpy` und `tifffile`, sonst übersprungen). `tests/test_tui.py` prüft die
 Statusanzeige, darunter ein echter Durchlauf in einem Pseudo-Terminal (`pty`): startet `--tui`, drückt `Q`, prüft das
 saubere Ende (benötigt `rich`, sonst übersprungen).
