@@ -4,7 +4,7 @@
      "images":  {id: Eintrag},              letztes "Fertig", liest auch kader.lua
      "targets": {"xmp": {id: Eintrag}}}     je Ziel: ein Wechsel darf keine alten Dateien als aktuell ausgeben
 
-Eintrag: apply, crop, label, angle. "outdated" zeigt an, dass die Datei nicht stimmt (siehe upgrade.py).
+Eintrag: apply, crop, label, angle. "outdated" heisst: die Datei kann aelter sein (siehe upgrade.py).
 """
 import os
 
@@ -33,19 +33,12 @@ def entries(folder, target):
 def remember(folder, target, revision, plan_images, report):
     """Nur ok und skipped zaehlen als geschrieben: ein Fehler bleibt "geaendert" und kommt beim naechsten Fertig dran."""
     record = load(folder)
-    known = record["targets"].setdefault(target, {})
     written = {str(e["id"]): {key: e.get(key) for key in KEYS} for e in plan_images
-               if (report.get(str(e["id"])) or {}).get("status") in ("ok", "skipped")
-               and not _left_outdated(e, known.get(str(e["id"])))}
+               if (report.get(str(e["id"])) or {}).get("status") in ("ok", "skipped")}
     record["images"].update(written)
-    known.update(written)
+    record["targets"].setdefault(target, {}).update(written)
     record.update(revision=revision, target=target)
     save(folder, record)
-
-
-def _left_outdated(plan_entry, before):
-    """Ein Plan aus der Zeit vor dem Update nennt das Bild unveraendert: niemand hat es neu geschrieben."""
-    return bool(before) and bool(before.get("outdated")) and not plan_entry.get("changed")
 
 
 def same(now, written):

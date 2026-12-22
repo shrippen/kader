@@ -2,18 +2,16 @@
 
     1 -> 2   xmp und rawtherapee uebernehmen den Winkel. Aeltere Versionen liessen ihn weg, merkten ihn sich aber
              als geschrieben, und entwickelten RAWs mit dem Winkel, der im RawTherapee-Profil stand.
-             Crops fuer darktable standen in einem Format, das darktable bis 5.2 falsch liest.
              Gemerkt wurde nur das letzte "Fertig", nicht je Ziel.
 """
 import os
 
-from . import applied, pp3
+from . import applied, pp3, targets
 from .converters import RAWTHERAPEE
 from .export import is_raw
 from .session import REOPENABLE, STATE_VERSION
 
 LEFT_ANGLE_OUT = ("xmp", "rawtherapee")
-WROTE_WRONG = (*LEFT_ANGLE_OUT, "darktable", "darktable_xmp")
 IDENTITY = {"id", "path", "filename", "film", "fingerprint"}         # was von einem Bild bleibt
 
 
@@ -21,24 +19,25 @@ def upgrade(session):
     """Aufrufer haelt die Sitzungssperre."""
     if session.state.get("v", 1) >= STATE_VERSION:
         return
-    _write_again(session)
+    _split_by_target(session)
     if session.converter_name == RAWTHERAPEE:
         _detect_again(session)
     session.state["v"] = STATE_VERSION
     session.save()
 
 
-def _write_again(session):
-    """Das naechste "Fertig" schreibt alle Bilder neu, wo die Datei falsch ist oder sein kann."""
+def _split_by_target(session):
+    """Sicher ist nur, was das letzte Ziel schrieb. Bei den anderen kann die Datei aelter sein: sie gilt als veraltet.
+    Sonst bleibt der Stand, denn ein neu geschriebener Crop ueberschriebe, was der Nutzer spaeter im Programm aenderte."""
     record = applied.load(session.dir)
-    if not record["images"]:
-        return
-    for name in WROTE_WRONG:
-        angle = {"angle": None} if name in LEFT_ANGLE_OUT else {}       # dort steht hoechstens der Winkel des Nutzers
-        record["targets"][name] = {iid: {**entry, **angle, "outdated": True} for iid, entry in record["images"].items()}
-    if session.target_name not in WROTE_WRONG:
-        record["targets"][session.target_name] = record["images"]
-    applied.save(session.dir, record)
+    last = session.target_name if session.target.external else record.get("target", session.target_name)
+    for name in {last, *targets.standalone_names()}:
+        fix = {} if name == last else {"outdated": True}
+        if name in LEFT_ANGLE_OUT:
+            fix["angle"] = None
+        record["targets"][name] = {iid: {**entry, **fix} for iid, entry in record["images"].items()}
+    if record["images"]:
+        applied.save(session.dir, record)
 
 
 def _detect_again(session):
