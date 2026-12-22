@@ -27,6 +27,7 @@ from urllib.parse import parse_qs, urlparse
 from . import files
 from . import messages
 from . import session as sess
+from . import updates
 from .detect import Analyzer, Busy
 from .thumbs import thumb_bytes
 
@@ -356,6 +357,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.app.last_activity = time.time()
             if path == "/":
                 return self._static("index.html")
+            if path == "/api/update":
+                return self._update()
             if path.startswith("/api/"):
                 return self._api(path[5:], query)
             return self._error(404, "err_not_found")
@@ -385,6 +388,18 @@ class Handler(BaseHTTPRequestHandler):
                    extra)
 
     # -- API ---------------------------------------------------------------------
+
+    def _update(self):
+        """Update-Hinweis: der Server fragt nach, nicht der Browser (Content-Security-Policy)."""
+        if self.command == "POST":
+            b = self._body()
+            if "enabled" in b:
+                updates.set_enabled(b["enabled"])
+            if "hide" in b:
+                updates.hide(b["hide"])
+        elif self.command != "GET":
+            return self._error(404, "err_not_found")
+        return self._send(200, updates.check())
 
     def _api(self, route, query):
         s, a = self.app.session, self.app.analyzer

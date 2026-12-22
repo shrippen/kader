@@ -4,6 +4,7 @@ import { T, S, esc, msgHtml } from './i18n.js';
 import { store, setLS, byId, isEditable, selectedIds } from './store.js';
 import { guard, toast, dialog, live, fresh } from './ui.js';
 import { initGallery, renderGallery, setSelection } from './gallery.js';
+import { initUpdate } from './update.js';
 import { initEditor, openEditor, refreshEditor, isOpen } from './editor.js';
 
 const $ = (id) => document.getElementById(id);
@@ -237,6 +238,7 @@ function renderSettings() {
       </div>
       <div class="settings-actions"><button type="button" class="btn btn-accent btn-sm" data-act="redetect" id="st-redetect"></button>
         <span class="field-hint">${T('redetect_hint')}</span></div>
+      <div class="setting" id="st-update-row" hidden><b>${T('update_check')}</b><span>${T('update_check_h')}</span><div class="ctl"><button type="button" class="switch" role="switch" aria-checked="false" id="st-update" aria-label="${esc(S('update_check'))}"><span class="switch-track"></span></button></div></div>
       <div class="settings-actions"><button type="button" class="btn btn-outline btn-sm" data-act="cleanup">${T('cleanup')}</button>
         <button type="button" class="btn btn-outline btn-sm" data-act="quit">${T('quit')}</button></div>`;
   }
@@ -251,7 +253,7 @@ function renderSettings() {
   const editable = isEditable();
   btn.disabled = !editable || !sel.length || store.analysis.busy;
   btn.classList.toggle('is-busy', !!store.analysis.busy);
-  $('settings-body').querySelectorAll('input,button.switch,#st-format button,[data-act="cleanup"]').forEach((n) => { n.disabled = !editable && !n.matches('[data-act="cleanup"]'); });
+  $('settings-body').querySelectorAll('input,button.switch:not(#st-update),#st-format button,[data-act="cleanup"]').forEach((n) => { n.disabled = !editable && !n.matches('[data-act="cleanup"]'); });
 }
 
 function updateZones() {
@@ -437,6 +439,7 @@ async function main() {
   initGallery({ refresh, openEditor: (id) => openEditor(id), onSelection: () => { renderToolbar(); renderSettings(); renderActionbar(); } });
   initEditor({ refresh, onClose: () => renderAll() });
   await refresh();
+  initUpdate();
   activityPings();
   const es = events((ev) => {
     if (ev.type === 'bye') { store.offline = ev.reason || 'quit'; renderNotice(); return; }

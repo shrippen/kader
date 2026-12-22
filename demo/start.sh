@@ -11,4 +11,5 @@ export KADER_CACHE="${KADER_CACHE:-$(mktemp -d "${TMPDIR:-/tmp}/kader-demo-XXXXX
 folder="${folder:-${KADER_CACHE}/demo-rollen}"
 echo "Demo: $("${PY}" "${ROOT}/demo/rolls.py" rolls "${folder}") drawn scans in ${folder}"
 cd "${ROOT}"
+export KADER_UPDATE_CHECK=0          # no network in demo mode
 exec "${PY}" -m companion open "${folder}" --new "$@"

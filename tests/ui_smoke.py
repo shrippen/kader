@@ -20,6 +20,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 from dataclasses import dataclass, field
 
 from playwright.sync_api import sync_playwright
@@ -34,6 +35,9 @@ DEMO_FRAME = {"x": 66, "y": 89, "width": 1200, "height": 1822}
 ZOOM = 4
 WHEEL_STEP = 1.0015      # companion/static/zoom.js: Faktor je Pixel Radweg
 ARROW_PX = 10            # Umschalt+Pfeil im Editor, in Bildpunkten bei 1x
+
+
+NEWER = {"version": "99.0.0", "url": "https://example.com/v99"}
 
 
 @dataclass
@@ -99,7 +103,12 @@ def prepare_film(tmp, photos, n):
 
 
 def start_server(tmp, film):
-    env = dict(os.environ, KADER_CACHE=os.path.join(tmp, "cache"))
+    config = os.path.join(tmp, "config")
+    env = dict(os.environ, KADER_CACHE=os.path.join(tmp, "cache"), XDG_CONFIG_HOME=config, KADER_UPDATE_CHECK="1")
+    # heute schon gefragt: der Hinweis erscheint, ohne dass der Test ins Netz geht
+    os.makedirs(os.path.join(config, "kader"))
+    with open(os.path.join(config, "kader", "updates.json"), "w") as fh:
+        json.dump({"enabled": True, "checked_at": time.time(), **NEWER}, fh)
     return subprocess.Popen([PY, "-m", "companion", "serve", "--folder", film.folder,
                              "--root", os.path.join(tmp, "cache"), "--reviews", film.reviews_path],
                             cwd=ROOT, env=env, stdout=subprocess.PIPE, text=True)
@@ -153,6 +162,30 @@ def check_gallery(ui):
     assert pg.locator("#bands .tile .tile-badges .pill").count() >= 1
     assert pg.locator("#tb-sort option[value='ref_desc']").count() == 1
     shot(ui, "1-gallery.png")
+
+
+def check_update_hint(ui):
+    """Hinweis auf eine neuere Version: Link, Schalter in den Einstellungen, Ausblenden bleibt."""
+    pg = ui.pg
+    hint, switch = pg.locator("#update-hint .callout"), pg.locator("#st-update")
+    hint.wait_for(timeout=5000)
+    assert NEWER["version"] in hint.inner_text()
+    assert hint.locator("a").get_attribute("href") == NEWER["url"]
+    shot(ui, "1-update-hint.png")
+    pg.locator("#settings-summary").click()
+    switch.click()
+    hint.wait_for(state="detached", timeout=5000)
+    assert switch.get_attribute("aria-checked") == "false"
+    shot(ui, "1-update-switch.png")
+    switch.click()
+    hint.wait_for(timeout=5000)
+    pg.locator("#settings-summary").click()
+    hint.locator(".callout-x").click()
+    hint.wait_for(state="detached", timeout=5000)
+    pg.reload()
+    pg.wait_for_function("document.querySelector('#st-update')?.getAttribute('aria-checked') === 'true'", timeout=20000)
+    assert hint.count() == 0
+    print('Update-Hinweis ok', flush=True)
 
 
 def check_keys_and_drag(ui):
@@ -511,7 +544,7 @@ def check_theme_and_quit(ui):
     shot(ui, "6-server-stopped.png")
 
 
-STEPS = (check_gallery, check_keys_and_drag, check_accept, check_editor_open, check_editor_side,
+STEPS = (check_gallery, check_update_hint, check_keys_and_drag, check_accept, check_editor_open, check_editor_side,
          check_crop_drag, check_zoom_in, check_zoom_edit, check_zoom_pan, check_zoom_locked, check_zoom_wheel_back, check_angle_sent_once,
          check_zoom_reset, check_lock, check_reopen, check_theme_and_quit)
 

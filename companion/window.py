@@ -7,9 +7,10 @@ zeigt es einen Filmstreifen als Ladeleiste, danach die Kennzahlen (Farben wie di
 import os
 import subprocess
 import sys
+import threading
 import webbrowser
 
-from . import kante_tokens, programs
+from . import kante_tokens, programs, updates
 from .messages import msg, say, show
 from .files import read_json
 
@@ -178,6 +179,8 @@ class Window:
         self.unit = tkfont.Font(root, font=self.f["body"]).measure("0")
         self.width = self.unit * 50
         self.mode = None
+        self.update = None          # Antwort von updates.check(), aus dem Hintergrund
+        self.update_shown = False
 
         body_f = tk.Frame(root, bg=COL["bg"], padx=self.unit * 3, pady=self.unit * 2)
         body_f.pack(fill="both", expand=True)
@@ -201,7 +204,8 @@ class Window:
                      font=self.f["body"], bg=COL["bg"], fg=COL["red"], wraplength=self.width,
                      justify="left").pack(fill="x", pady=(self.unit, 0))
 
-        btns = tk.Frame(body_f, bg=COL["bg"])
+        self.update_row = tk.Frame(body_f, bg=COL["bg"])
+        self.btns = btns = tk.Frame(body_f, bg=COL["bg"])
         btns.pack(fill="x", pady=(self.unit * 3, 0))
         self.primary = tk.Button(btns, font=self.f["btn"], relief="flat", bd=0, highlightthickness=0,
                                  padx=self.unit * 2, pady=self.unit // 2, cursor="hand2", fg=COL["bar"],
@@ -342,6 +346,31 @@ class Window:
             self._badge(badge, COL["red"] if failed else COL["aqua"])
             self._set_facts(facts, hint, COL["red"] if failed else COL["fg2"])
 
+    # -- Update-Hinweis ---------------------------------------------------------
+
+    def ask_update(self):
+        """Fragt im Hintergrund nach (Netz); poll() zeigt das Ergebnis, denn Tk gehoert dem Hauptthread."""
+        def ask():
+            self.update = updates.check()
+        threading.Thread(target=ask, daemon=True).start()
+
+    def show_update(self):
+        hint = (self.update or {}).get("hint")
+        if self.update_shown or not hint:
+            return
+        self.update_shown = True
+        self.tk.Label(self.update_row, text=say("win_update", hint["version"]), font=self.f["body"], bg=COL["bg"],
+                      fg=COL["info"]).pack(side="left")
+        self._outline(self.update_row, say("win_update_hide"),
+                      lambda: self.hide_update(hint["version"])).pack(side="right")
+        self._outline(self.update_row, say("win_update_open"),
+                      lambda: webbrowser.open(hint["url"])).pack(side="right", padx=(0, self.unit))
+        self.update_row.pack(fill="x", pady=(self.unit * 2, 0), before=self.btns)
+
+    def hide_update(self, version):
+        updates.hide(version)
+        self.update_row.pack_forget()
+
     # -- Aktionen -------------------------------------------------------------
 
     def open_browser(self):
@@ -375,6 +404,7 @@ class Window:
             return
         try:
             self.show(snapshot(self.app))
+            self.show_update()
         except Exception:       # noqa: BLE001 - Anzeige darf den Server nie mitreissen
             pass
         self.root.after(POLL_MS, self.poll)
@@ -382,5 +412,6 @@ class Window:
 
 def run(app):
     w = Window(app)
+    w.ask_update()
     w.poll()
     w.root.mainloop()
