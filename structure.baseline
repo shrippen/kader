@@ -30,10 +30,10 @@ kader.lua	-	lines=1531
 kader.lua	check_batch	ccn=31 length=111
 kader.lua	companion_apply	ccn=38 length=105
 kader.lua	detect_and_queue	length=101
-kader.py	-	lines=1885
+kader.py	-	lines=1881
 kader.py	_resolve_format	ccn=16
 kader.py	_run_batch_pipeline	length=83
-kader.py	compute_batch	ccn=37 length=136
+kader.py	compute_batch	ccn=36 length=136
 kader.py	find_best_crop	length=128
 kader.py	main	length=122
 kader.py	measure_crop_evidence	ccn=18 length=83

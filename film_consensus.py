@@ -37,7 +37,7 @@ def median(xs):
     return xs[m] if n % 2 else 0.5 * (xs[m - 1] + xs[m])
 
 
-def cluster_center(vals, rel_band=0.035):
+def _cluster_center(vals, rel_band=0.035):
     """Median des groessten eng beieinander liegenden Clusters.
 
     Robuster als der Median, wenn die Fehler einseitig streuen: eine
@@ -114,7 +114,7 @@ ROLL_ASPECT = (0.03, 0.10, 0.4)     # kein Abzug bis 3 % Abweichung, linear bis 
 ROLL_SCALE = (0.30, 0.60, 0.6, 1.0)  # Rollen mit Massstab: Faktor 0.6 bei Takt-Score 0.30, 1.0 ab 0.60
 
 
-def ramp(x, x0, x1, y0, y1):
+def _ramp(x, x0, x1, y0, y1):
     """Stueckweise linear: y0 bis x0, y1 ab x1, dazwischen linear."""
     if x1 == x0:
         return y1 if x >= x1 else y0
@@ -127,9 +127,9 @@ def roll_reliability(film_trust, clamp, aspect_dev):
     t0, t1, tmin = ROLL_TRUST
     c0, c1, cmin = ROLL_CLAMP
     a0, a1, amin = ROLL_ASPECT
-    return (ramp(film_trust, t0, t1, tmin, 1.0)
-            * ramp(max(clamp, 0.0), c0, c1, 1.0, cmin)
-            * ramp(aspect_dev, a0, a1, 1.0, amin))
+    return (_ramp(film_trust, t0, t1, tmin, 1.0)
+            * _ramp(max(clamp, 0.0), c0, c1, 1.0, cmin)
+            * _ramp(aspect_dev, a0, a1, 1.0, amin))
 
 
 # ─── 1: Groesse je Rolle ──────────────────────────────────────────────────────
@@ -156,7 +156,7 @@ def roll_sizes(results, film_scales):
         # Lange/kurze Kante getrennt: eine Rolle kann Hoch- UND Querformat
         # mischen (Kamera pro Aufnahme gedreht).
         longs, shorts = map(list, zip(*map(_long_short, rs)))
-        long_px, short_px = cluster_center(longs), cluster_center(shorts)
+        long_px, short_px = _cluster_center(longs), _cluster_center(shorts)
         aspect = rs[0].get("film_aspect") or (long_px / max(short_px, 1))
         rolls[film] = {
             "rs": rs, "n": len(rs), "longs": longs, "shorts": shorts,
@@ -216,7 +216,7 @@ def clamp_to_pool(rolls, report):
     gleiche Bildgroesse in Pixeln. Liegt eine Rolle deutlich darueber, ist ihre Rohverteilung vermutlich systematisch
     zu gross (beobachtet: die Kantensuche rutscht auf eine staerkere, aber falsche Kante - Nachbarframe/Filmhalter
     statt Bildrand). Ein kleinerer eigener Wert bleibt: Fehldetektionen verkleinern typischerweise, das faengt schon
-    cluster_center() ab."""
+    _cluster_center() ab."""
     for film, roll in rolls.items():
         if roll["phys"]:
             continue                    # Groesse steht aus der Physik fest
@@ -225,7 +225,7 @@ def clamp_to_pool(rolls, report):
         if support < MIN_POOL_SUPPORT:
             continue
         for side in ("long", "short"):
-            limit = cluster_center([v for other in pool.values() for v in other[side + "s"]])
+            limit = _cluster_center([v for other in pool.values() for v in other[side + "s"]])
             size = roll[side + "_px"]
             if size > limit * CLAMP_TOL:
                 report(f"BATCHINFO consensus_clamp film={film!r} {side} {size:.0f}->{limit:.0f} "
@@ -378,7 +378,7 @@ def _roll_factor(roll):
     # bestaetigt, ist das die staerkere Evidenz und die Peakhoehe zaehlt nicht mehr.
     if phys["agree"] is not None and phys["agree"] < SCALE_CFG["agree_strong"]:
         return 1.0, clamp, aspect_dev
-    return ramp(phys["score"], *ROLL_SCALE), clamp, aspect_dev
+    return _ramp(phys["score"], *ROLL_SCALE), clamp, aspect_dev
 
 
 def _roll_reasons(roll, factor, clamp, aspect_dev):

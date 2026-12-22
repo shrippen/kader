@@ -19,14 +19,10 @@ import cv2
 import numpy as np
 
 import film_consensus
+import film_scale
 from crop_rating import T_GREEN, group_of
 from crop_reasons import reason, reason_text, term
 from film_consensus import SCALE_CFG, median, scale_accepted
-
-try:
-    import film_scale
-except ImportError:  # alte Installation ohne film_scale.py: Erkennung laeuft ohne Massstab
-    film_scale = None
 
 try:
     import frame_edges
@@ -1543,9 +1539,9 @@ def compute_batch(image_paths, confidence_threshold, debug, default_format,
         film = os.path.basename(os.path.dirname(os.path.abspath(path)))
         paths_by_film[film].append(os.path.abspath(path))
 
-    # === Massstab je Rolle aus der Perforation (optional; ohne film_scale.py oder ohne Takt geht es ohne) ===
+    # === Massstab je Rolle aus der Perforation (ohne Takt geht es ohne) ===
     film_scales = {}
-    if film_scale is not None and SCALE_CFG["enabled"]:
+    if SCALE_CFG["enabled"]:
         scale_items = [(f, _sample_paths([load_paths.get(p, p) for p in ps])) for f, ps in paths_by_film.items()]
         if scale_items:
             with _process_pool(len(scale_items)) as ex:
