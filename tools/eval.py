@@ -42,6 +42,8 @@ sys.path.insert(0, PROJECT_DIR)
 import crop_rating                        # noqa: E402
 from crop_rating import EDGE_TOL_PX       # noqa: E402
 
+FRAME_BGR = {"green": (0, 200, 0), "yellow": (0, 200, 255), "red": (0, 0, 220)}      # Rahmen im Kontaktbogen
+
 # Altes Kriterium bis November 2026 (nur Breite und Hoehe), zum Vergleich mit aelteren Laeufen.
 TOL_PX = 60
 
@@ -288,7 +290,7 @@ def holdout_contact_sheet(out_path):
             x, y = int(r["x"] * s), int(r["y"] * s)
             x2 = int((r["x"] + r["width"]) * s)
             y2 = int((r["y"] + r["height"]) * s)
-            col = (0, 200, 0) if r["confidence"] >= 0.7 else (0, 165, 255)
+            col = FRAME_BGR[crop_rating.group_of(r["confidence"])]
             cv2.rectangle(small, (x, y), (x2, y2), col, 2)
             cv2.putText(small, f"{r['confidence']:.2f}", (4, 18),
                         cv2.FONT_HERSHEY_SIMPLEX, 0.6, col, 2)
