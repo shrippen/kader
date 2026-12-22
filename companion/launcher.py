@@ -15,6 +15,7 @@ import sys
 import traceback
 
 from . import messages
+from .files import config_dir
 from .messages import say
 
 
@@ -57,11 +58,7 @@ def main(argv=None):
 
 
 def settings_path():
-    if sys.platform == "win32":
-        base = os.environ.get("APPDATA") or os.path.expanduser("~")
-    else:
-        base = os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
-    return os.path.join(base, "kader", "launcher.json")
+    return os.path.join(config_dir(), "launcher.json")
 
 
 def _settings():

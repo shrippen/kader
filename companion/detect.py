@@ -21,6 +21,7 @@ if ROOT not in sys.path:
 
 from . import converters             # noqa: E402
 from . import export as exp          # noqa: E402
+from . import known_rolls            # noqa: E402
 from .messages import SessionError, msg   # noqa: E402
 from .skew import AUTO_MIN_DEG       # noqa: E402
 from .straight import crop_to_straight     # noqa: E402
@@ -316,6 +317,14 @@ class Analyzer:
                 out[export] = (os.path.abspath(rawdetect.path_for(base, pol)), pol)
         return out
 
+    def _known_sizes(self, paths, fmt):
+        """Vorwissen je Rolle, wie ``compute_batch`` sie nennt (Ordner der Bilder). paths: {erkennungsbild: id}"""
+        rolls = collections.defaultdict(list)
+        for path, iid in paths.items():
+            rolls[os.path.basename(os.path.dirname(path))].append(self.session.image(iid))
+        sizes = {roll: known_rolls.suggest(self.session, images, fmt) for roll, images in rolls.items()}
+        return {roll: size for roll, size in sizes.items() if size}
+
     def _batch(self, paths, fmt, units):
         """``compute_batch`` ueber die Erkennungsbilder; Ergebnisse in Pixeln des Exports. -> (batch, {id: ergebnis})"""
         s = self.session
@@ -323,7 +332,8 @@ class Analyzer:
         raw = self._raw_detect_paths(paths) if fmt == _acn().EDGES_FORMAT else {}
         used = {raw[p][0] if p in raw else p: p for p in paths}     # Erkennungsbild -> Export
         self._stage("detect", 0, units)
-        batch = _acn().compute_batch(list(used), s.state["settings"]["t_yellow"], False, fmt, report=self.report)
+        batch = _acn().compute_batch(list(used), s.state["settings"]["t_yellow"], False, fmt, report=self.report,
+                                     known=self._known_sizes({p: paths[export] for p, export in used.items()}, fmt))
         results = {}
         for r in batch["results"]:
             export = used.get(os.path.abspath(r["input_file"]))

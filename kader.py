@@ -1382,7 +1382,7 @@ def _consensus_worker(item):
     return _refine_box(g, x, y, w, h)
 
 
-def apply_film_consensus(results, load_paths, report=None, film_scales=None):
+def apply_film_consensus(results, load_paths, report=None, film_scales=None, known=None):
     """Fixiert die Crop-Groesse je Rolle und loest je Bild nur noch die Lage (film_consensus.py)."""
     def fit(items):
         # Teure lokale Einpassung (Bildladen + Kantensuche), parallel ueber alle Bilder
@@ -1393,7 +1393,7 @@ def apply_film_consensus(results, load_paths, report=None, film_scales=None):
     def resolve_format(rs, mm_px, aspect, raw_long_px):
         return _resolve_format(rs, load_paths, mm_px, aspect, SCALE_CFG, raw_long_px)
 
-    film_consensus.apply(results, film_scales or {}, fit, resolve_format, report or (lambda msg: None))
+    film_consensus.apply(results, film_scales or {}, fit, resolve_format, report or (lambda msg: None), known)
 
 
 # ─── Rahmenkanten je Rolle (frame_edges.py) ───────────────────────────────────
@@ -1411,29 +1411,10 @@ EDGE_SIDES = ("left", "top", "right", "bottom")      # Reihenfolge wie res["edge
 EDGE_PARTS = ("edge_left", "edge_top", "edge_right", "edge_bottom")
 
 
-def _inset_box(res, inset):
-    """Rahmen um den Abstand verkleinern; eine Kante am Dateirand bleibt dort."""
-    x0, y0 = res["x"], res["y"]
-    x1, y1 = x0 + res["width"], y0 + res["height"]
-    landscape = res["width"] >= res["height"]
-    dx, dy = inset if landscape else inset[::-1]
-
-    if x0 > 0:
-        x0 += dx
-    if x1 < res["img_w"]:
-        x1 -= dx
-    if y0 > 0:
-        y0 += dy
-    if y1 < res["img_h"]:
-        y1 -= dy
-    x0, y0 = int(round(x0)), int(round(y0))
-    return x0, y0, int(round(x1)) - x0, int(round(y1)) - y0
-
-
 def _edge_result(film, path, res, info):
     """Ergebnis eines Bildes aus der Rahmenkanten-Erkennung im Format der Batch-Ausgabe."""
     inset = EDGES_INSET * info["long_px"]
-    x, y, w, h = _inset_box(res, (inset, inset))
+    x, y, w, h = frame_edges.inset_box(res, inset)
     edges = res["edges"]
     weakest = min(range(4), key=lambda i: edges[i])
     aspect = info["W"] / max(info["H"], 1)
@@ -1465,7 +1446,7 @@ def _edge_result(film, path, res, info):
     }
 
 
-def _edges_pass(paths_by_film, load_paths, film_scales, report, tick):
+def _edges_pass(paths_by_film, load_paths, film_scales, report, tick, known=None):
     """Rahmenkanten-Erkennung fuer alle Rollen. -> ({film: [ergebnis je Bild]}, {film: aspect-eintrag})
 
     Rollen, fuer die sie nichts Tragfaehiges findet (kein Massstab und kaum Kantenpaare, etwa Mittelformat), fehlen im
@@ -1481,7 +1462,8 @@ def _edges_pass(paths_by_film, load_paths, film_scales, report, tick):
     n = sum(len(v[0]) for v in rolls.values())
     report(f"BATCHINFO frame_edges={n}")
     with _process_pool(n) as ex:
-        found = frame_edges.detect(rolls, lambda fn, items: ex.map(fn, items, chunksize=1), tick)
+        found = frame_edges.detect(rolls, lambda fn, items: ex.map(fn, items, chunksize=1), tick,
+                                   {film: frame_edges.outset_size(size, EDGES_INSET) for film, size in (known or {}).items()})
 
     results, aspects = {}, {}
     for film, (res, info) in found.items():
@@ -1498,15 +1480,15 @@ def _edges_pass(paths_by_film, load_paths, film_scales, report, tick):
 
 
 def compute_batch(image_paths, confidence_threshold, debug, default_format,
-                  report=None, load_paths=None, done=0):
+                  report=None, load_paths=None, done=0, known=None):
     """Reine Rechen-Pipeline: Massstab -> Rahmenkanten je Rolle; was dort nicht aufgeht, laeuft ueber
     Pass A -> Film-Aspect -> Pass B -> Film-Konsens.
 
     Ohne Seiteneffekte (keine Queue, kein stdout). ``report(msg)`` erhaelt
     Fortschritts-/Info-Zeilen; Default schreibt sie nach stderr, wie es das
-    Lua-Backend erwartet. RAWs wandelt der Aufrufer vorher um: ``load_paths`` nennt
-    je Original das lesbare Bild, ``done`` seine schon gemeldeten Schritte. Liefert
-    ``{"film_aspects": {film: {...}}, "results": [...]}``.
+    Lua-Backend erwartet. RAWs wandelt der Aufrufer vorher um: ``load_paths`` nennt je Original das lesbare Bild,
+    ``done`` seine schon gemeldeten Schritte, ``known`` je Rolle die Groesse bekannter Rollen
+    (companion/known_rolls.py). Liefert ``{"film_aspects": {film: {...}}, "results": [...]}``.
     """
     import statistics as st
     from collections import defaultdict
@@ -1550,7 +1532,7 @@ def compute_batch(image_paths, confidence_threshold, debug, default_format,
     # === Rahmenkanten je Rolle ===
     edge_results, film_aspects = {}, {}
     if frame_edges is not None and default_format == EDGES_FORMAT and paths_by_film:
-        edge_results, film_aspects = _edges_pass(paths_by_film, load_paths, film_scales, report, tick)
+        edge_results, film_aspects = _edges_pass(paths_by_film, load_paths, film_scales, report, tick, known)
     results = [r for rs in edge_results.values() for r in rs]
 
     # === Uebrige Rollen: Pass A, Aspekte messen (parallel ueber Bilder) ===
@@ -1626,7 +1608,7 @@ def compute_batch(image_paths, confidence_threshold, debug, default_format,
     # Annahme: ein Ordner = eine Filmrolle, gleiche Kamera/Abstand -> die
     # Crop-Groesse (lange/kurze Kante) ist ueber die Rolle nahezu konstant
     # (gemessen: MAD ~10px). Der robuste Median ueberlebt >50% Fehldetektion.
-    apply_film_consensus(old_results, load_paths, report=report, film_scales=film_scales)
+    apply_film_consensus(old_results, load_paths, report=report, film_scales=film_scales, known=known)
     results.extend(old_results)
 
     for r in results:

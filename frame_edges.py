@@ -14,6 +14,8 @@ dort, wo sich Kantenpaare ueber alle Bilder aufsummieren; je Bild bleibt dann nu
 Ablauf (siehe ``detect``): measure je Bild -> Rollengroesse -> remeasure je Bild ueber die volle Kantenlaenge ->
 Rollengroesse fein -> Lage je Bild (``_finish_roll``). Koordinaten intern: lange Bildkante waagerecht (Filmtransport), LONG px.
 """
+from types import MappingProxyType
+
 import cv2
 import numpy as np
 
@@ -41,6 +43,9 @@ PRIOR_WEIGHT = 0.05
 SQUARE_FACTOR = 1.3          # quadratisch gilt nur bei klar besserer Evidenz als 3:2
 SQUARE_EXTRA = 0.05
 SIZE_RANGE = (0.5, 0.55)     # kleinste Rahmengroesse relativ zur Datei (lang, kurz), ohne Massstab
+KNOWN_WEIGHT = 0.05         # Abzug, wenn die Groesse um KNOWN_TOL neben der von bekannten Rollen liegt ...
+KNOWN_TOL = 0.01
+KNOWN_MAX = 0.1             # ... und hoechstens: klare Kanten zaehlen mehr als das Vorwissen
 FINE_REACH = 25              # Feinsuche der Rollengroesse nach dem zweiten Durchlauf, +/- px
 
 SIZE_SLACK = 6               # so weit darf ein Bild ohne Kosten von der Rollengroesse abweichen (px)
@@ -217,11 +222,27 @@ def _roll_curve(items, key):
     return np.convolve(acc, ROLL_KERNEL, mode="same")
 
 
-def roll_size(items, mm_px, only=None):
+def _known_cost(sizes, known):
+    """Abzug je Groesse fuer den Abstand zur bekannten."""
+    return np.minimum(KNOWN_WEIGHT * ((sizes / known - 1) / KNOWN_TOL) ** 2, KNOWN_MAX)
+
+
+def _size_costs(ws, hs, name, mm_px, known, long_side):
+    """Abzug je Groesse (lang, kurz): Abstand vom Nennmass (3:2 mit Massstab) oder von bekannten Rollen."""
+    if mm_px and name == "3:2":
+        return [PRIOR_WEIGHT * ((sizes / mm_px - mm) / tol) ** 2
+                for sizes, mm, tol in zip((ws, hs), GATE_MM, GATE_TOL_MM)]
+    if known and not mm_px:
+        return [_known_cost(sizes, part * long_side) for sizes, part in zip((ws, hs), known)]
+    return [np.zeros(len(ws), np.float32), np.zeros(len(hs), np.float32)]
+
+
+def roll_size(items, mm_px, only=None, known=None):
     """Gemeinsame Rahmengroesse der Rolle: Maximum der aufsummierten Kantenpaar-Evidenz beider Achsen unter der
     Nebenbedingung Seitenverhaeltnis im Formatfenster (und, mit Massstab, Groesse im mm-Fenster).
 
     only: Formatname, wenn das Format schon feststeht (Feinsuche).
+    known: (lange, kurze Kante) bekannter Rollen als Anteil der langen Bildkante; zaehlt nur ohne Massstab.
     -> {"W", "H", "score_w", "score_h", "format"} oder None."""
     ws, hs = items[0]["ws"], items[0]["hs"]
     if min(len(ws), len(hs)) < len(ROLL_KERNEL):    # der Massstab laesst (fast) keinen Rahmen zu, der in die Datei passt
@@ -233,12 +254,10 @@ def roll_size(items, mm_px, only=None):
         if only and name != only:
             continue
         w_ok = np.ones(len(ws), bool)
-        h_val = ch.copy()
-        prior = mm_px and name == "3:2"
+        w_cost, h_cost = _size_costs(ws, hs, name, mm_px, known, items[0]["w"])
+        h_val = ch - h_cost
         if mm_px:
             w_ok = (ws >= mm0 * mm_px) & (ws <= mm1 * mm_px)
-        if prior:
-            h_val = h_val - PRIOR_WEIGHT * ((hs / mm_px - GATE_MM[1]) / GATE_TOL_MM[1]) ** 2
 
         top = None
         for i in np.nonzero(w_ok)[0]:
@@ -246,9 +265,7 @@ def roll_size(items, mm_px, only=None):
             if not ok.any():
                 continue
             j = int(np.argmax(np.where(ok, h_val, -9.0)))
-            total = cw[i] + h_val[j]
-            if prior:
-                total -= PRIOR_WEIGHT * ((ws[i] / mm_px - GATE_MM[0]) / GATE_TOL_MM[0]) ** 2
+            total = cw[i] + h_val[j] - w_cost[i]
             if top is None or total > top[0]:
                 top = (float(total), {"W": int(ws[i]), "H": int(hs[j]), "score_w": float(cw[i]),
                                       "score_h": float(ch[j]), "format": name})
@@ -359,9 +376,9 @@ def _result(it):
             "tilt_deg": -it["tilt"] if it["tr"] else it["tilt"]}
 
 
-def _finish_roll(items, mm_px):
+def _finish_roll(items, mm_px, known):
     """Zweite Haelfte fuer eine Rolle: Groesse fein, Lage je Bild, Rueckgriff auf die Rolle. -> (ergebnisse, info)"""
-    roll = roll_size(items, mm_px, only=items[0]["roll"]["format"]) or items[0]["roll"]
+    roll = roll_size(items, mm_px, items[0]["roll"]["format"], known) or items[0]["roll"]
     W, H = roll["W"], roll["H"]
     for it in items:
         _solve(it, W, H)
@@ -401,6 +418,28 @@ def _finish_roll(items, mm_px):
     return [_result(it) for it in items], info
 
 
+def inset_box(res, inset):
+    """Rahmen um den Abstand verkleinern; eine Kante am Dateirand bleibt dort."""
+    x0, y0 = res["x"], res["y"]
+    x1, y1 = x0 + res["width"], y0 + res["height"]
+    if x0 > 0:
+        x0 += inset
+    if x1 < res["img_w"]:
+        x1 -= inset
+    if y0 > 0:
+        y0 += inset
+    if y1 < res["img_h"]:
+        y1 -= inset
+    x0, y0 = int(round(x0)), int(round(y0))
+    return x0, y0, int(round(x1)) - x0, int(round(y1)) - y0
+
+
+def outset_size(crop, inset):
+    """Rahmengroesse zu einer Crop-Groesse (lang, kurz); inset = Abstand als Anteil der langen Rahmenkante."""
+    long_side = crop[0] / (1 - 2 * inset)
+    return long_side, crop[1] + 2 * inset * long_side
+
+
 def _sample_score(items, pitch):
     """Kantenevidenz einer Stichprobe: Summe beider Achsen der groessten Gruppe gleicher Arbeitsgroesse."""
     shapes = {}
@@ -413,13 +452,14 @@ def _sample_score(items, pitch):
     return roll["score_w"] + roll["score_h"] if roll else 0.0
 
 
-def detect(rolls, pool_map=map, progress=lambda: None):
+def detect(rolls, pool_map=map, progress=lambda: None, known=MappingProxyType({})):
     """Rahmen aller Bilder mehrerer Rollen.
 
     rolls: {name: (pfade, pitch_frac)}; pitch_frac = Perforationstakt relativ zur langen Bildkante (film_scale), wenn
     er als Massstab gilt, sonst None. pool_map(fn, items): verteilt die Arbeit je Bild (Standard: nacheinander).
     progress(): je Bild zweimal, nach jedem der zwei Durchlaeufe. Ein unlesbares Bild zaehlt beide im ersten;
     ein lesbares, dessen Gruppe keine Loesung findet, nur den ersten.
+    known: {name: Vorwissen fuer roll_size}.
     -> {name: (ergebnisse je Bild, rolleninfo)}; Rollen ohne lesbares Bild oder ohne Loesung fehlen.
 
     Bilder einer Rolle mit anderer Arbeitsgroesse (anderer Export) bilden eine eigene Gruppe mit eigener
@@ -459,10 +499,11 @@ def detect(rolls, pool_map=map, progress=lambda: None):
     for key, items in groups.items():
         pitch = rolls[key[0]][1]
         mm_px = pitch * key[1] / PITCH_MM if pitch else None
-        roll = roll_size(items, mm_px)
+        prior = known.get(key[0])
+        roll = roll_size(items, mm_px, known=prior)
         if roll is None:
             continue
-        solved[key] = (items, mm_px)
+        solved[key] = (items, mm_px, prior)
         for it in items:
             _, x0, ws = best_pos(it["xr"], it["xf"], roll["W"], free=0)
             _, y0, hs = best_pos(it["yr"], it["yf"], roll["H"], free=0)

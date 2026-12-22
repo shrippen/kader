@@ -29,7 +29,7 @@ from datetime import datetime
 import crop_rating
 from crop_rating import GROUPS
 
-from . import messages, patches, skew, targets, view
+from . import known_rolls, messages, patches, skew, targets, view
 from .crops import crop_from_pixels
 from .files import atomic_write_json, content_hash, fingerprint, now_iso, read_json
 from .messages import SessionError
@@ -592,6 +592,7 @@ class Session:
             self.state["phase"] = "locked"
             self.history.clear()
             self.save()
+            known_rolls.remember(self)
             summary = view.summary(self, self._count_changed())
             target = self.target
             if not target.external:

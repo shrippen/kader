@@ -318,7 +318,7 @@ Totalausfälle sind damit fast alle erkannt.
   3 % zusammen. Pool-Schwelle 1,00–1,02 statt 1,03: gleich gut.
 
 **Empfehlung / offen:**
-- [ ] **Vorwissen aus bekannten Rollen speichern** (löst die Einzelrollen-Schwäche): die Größen bestätigter Rollen
+- [x] **Vorwissen aus bekannten Rollen speichern** (`companion/known_rolls.py`; an den Testfotos noch zu messen) (löst die Einzelrollen-Schwäche): die Größen bestätigter Rollen
       (reviews.json, akzeptierte Crops, ggf. darktable-Crops) als Pool für neue Läufe ablegen, ähnlich einer Bibliothek
       „Rohgröße → Rahmengröße". Offline: Rohschätzung + Korrektur aus den 10 ähnlichsten bekannten Rollen bringt 41 von 65
       Rollen auf ±45 px (ohne Korrektur 28).

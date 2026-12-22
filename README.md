@@ -96,6 +96,18 @@ Die Rolle liefert auch hier Größe und Maßstab für alle ihre Bilder. Im Crop-
 - Die Gruppe wird ans Ziel weitergegeben: in darktable, RawTherapee und Lightroom als **Farblabel** (rot/gelb/grün),
   in `crops.json`/`crops.csv` als Spalte `label`.
 
+### Bekannte Rollen
+
+Mit „Fertig“ merkt sich Kader je Rolle die Rahmengröße als Anteil der Bildkante, dazu Kamera, Bildgröße und Format.
+Sind sich die letzten Rollen derselben Kamera einig (mindestens zwei, höchstens 3 % Abstand), hilft diese Größe bei
+neuen Rollen, deren Perforation keinen Maßstab liefert, vor allem bei kurzen oder unterbelichteten. Klare Kanten im
+Bild gehen vor. Änderst du den Abstand der Kamera, gilt das Vorwissen erst wieder, wenn die letzten fünf Rollen
+mehrheitlich zusammenpassen.
+
+Die Datei `known_rolls.json` bleibt auf deinem Rechner (Linux `~/.config/kader/`, Windows `%APPDATA%\kader\`) und
+enthält weder Datei- noch Ordnernamen; löschen setzt das Vorwissen zurück. Ohne Kamera in den Bilddaten (so bei RAWs,
+die `rawpy` umwandelt) und bei der Erkennung direkt aus dem darktable-Plugin wirkt es nicht.
+
 ## Installation
 
 ### Herunterladen (Windows, Linux)

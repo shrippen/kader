@@ -25,12 +25,12 @@ diagnose.py	diagnose	length=95
 film_analysis.py	analyze_film	ccn=27 length=89
 film_scale.py	measure_roll_pitch	ccn=18
 frame_edges.py	detect	ccn=37
-frame_edges.py	roll_size	ccn=19
+frame_edges.py	roll_size	ccn=16
 kader.lua	-	lines=1531
 kader.lua	check_batch	ccn=31 length=111
 kader.lua	companion_apply	ccn=38 length=105
 kader.lua	detect_and_queue	length=101
-kader.py	-	lines=1881
+kader.py	-	lines=1863
 kader.py	_resolve_format	ccn=16
 kader.py	_run_batch_pipeline	length=83
 kader.py	compute_batch	ccn=36 length=136
