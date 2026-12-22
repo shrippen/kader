@@ -11,7 +11,7 @@
   place was a hit too. The hit rate therefore drops, also for crops in the right place.
 - The darktable plug-in crops correctly in darktable up to 5.2 as well. It wrote a version of the crop settings only
   darktable 5.4 and later understand: 4.6 left the crop out, 5.2 cut the picture down to a few pixels. If you use one
-  of these versions, install the plug-in again.
+  of these versions, install the plug-in again and crop the pictures it has already edited once more in darktable.
 
 ### Deutsch
 
@@ -22,7 +22,7 @@
   Crop an falscher Stelle war ein Treffer. Die Trefferquote sinkt deshalb, auch bei Crops an richtiger Stelle.
 - Das darktable-Plugin schneidet auch in darktable bis 5.2 richtig zu. Es schrieb die Zuschnitt-Einstellungen in einer
   Fassung, die erst darktable ab 5.4 versteht: 4.6 ließ den Zuschnitt weg, 5.2 schnitt auf wenige Pixel zu. Wer eine
-  dieser Versionen nutzt, installiert das Plugin neu.
+  dieser Versionen nutzt, installiert das Plugin neu und schneidet schon bearbeitete Bilder in darktable noch einmal zu.
 
 ## [0.5.1] — 2026-11-10
 
