@@ -16,7 +16,7 @@ through the Lua plug-in.
 | Path | Its one task |
 |---|---|
 | `kader.py`, `frame_edges.py`, `film_scale.py` | The detection: finding the frame (frame edges per roll for 35 mm, the older search for other formats), skew, the vote over a whole roll, the scale from the perforation. In the target one file per step. |
-| `crop_rating.py` | The rating rules: when a crop counts as a hit. Detection, companion and tools call it. |
+| `crop_rating.py` | The rating rules: when a crop counts as a hit. Companion and tools call it. |
 | The detection's command line (today in `kader.py`) | A way in of its own: runs a batch and speaks the plug-in's protocol (queue file, progress and result lines). |
 | `kader_wrapper.py` | Starts the detection's command line or the companion with the Python of the virtual environment; what the Lua plug-in calls. |
 | `kader.lua` | The darktable plug-in: starts detection or companion for the selected pictures and writes crop and rotation into darktable. |

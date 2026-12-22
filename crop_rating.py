@@ -1,4 +1,4 @@
-"""Bewertungsregeln fuer Crops, je einmal fuer Erkennung, Web-Oberflaeche und Messwerkzeuge.
+"""Bewertungsregeln fuer Crops, je einmal fuer Web-Oberflaeche und Messwerkzeuge.
 
 Treffer: ein automatischer Crop zaehlt, wenn jede seiner vier Kanten naeher als EDGE_TOL_PX an der
 Referenz liegt. Nur die Groesse zu pruefen uebersieht einen Crop richtiger Groesse an falscher Stelle:

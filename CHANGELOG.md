@@ -7,15 +7,16 @@
 #### Fixed
 
 - The reference test of the web UI marks a crop as a hit only when all four edges lie within 25 px of your
-  reference (at a long side of 2000 px). A crop of the right size in the wrong place counted as a hit before.
+  reference (at a long side of 2000 px). Before, only the size counted, with 60 px of tolerance: a crop in the wrong
+  place was a hit too. The hit rate therefore drops, also for crops in the right place.
 
 ### Deutsch
 
 #### Behoben
 
 - Der Referenz-Test der Web-Oberfläche nennt einen Crop nur noch Treffer, wenn alle vier Kanten höchstens 25 px von
-  deiner Referenz entfernt liegen (bei 2000 px langer Kante). Bisher galt ein Crop richtiger Größe an falscher Stelle
-  als Treffer.
+  deiner Referenz entfernt liegen (bei 2000 px langer Kante). Bisher zählte nur die Größe, mit 60 px Toleranz: auch ein
+  Crop an falscher Stelle war ein Treffer. Die Trefferquote sinkt deshalb, auch bei Crops an richtiger Stelle.
 
 ## [0.5.1] — 2026-11-10
 

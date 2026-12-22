@@ -5,7 +5,7 @@ Die Konfidenzformel in kader.py (0.45*size_agree +
 0.35*edge_score + 0.20*film_trust, dann * exposure_factor) war
 handgeschaetzt. Dieses Script fittet stattdessen eine logistische
 Regression auf denselben vier Faktoren gegen das tatsaechliche Ergebnis
-(Treffer/Fehltreffer bei 60px Toleranz) und schlaegt kalibrierte
+(Treffer nach crop_rating.is_hit) und schlaegt kalibrierte
 Gewichte + Gruen/Gelb-Schwellen vor.
 
 Gilt fuer die Kandidaten-Strategien (Rollen, die nicht ueber frame_edges.py laufen, etwa Mittelformat). Die
