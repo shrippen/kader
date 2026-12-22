@@ -706,7 +706,7 @@ class DtPluginTest(Tmp):
 
     def test_launcher_offers_plugin_once(self):
         from companion import launcher
-        env = {"XDG_CONFIG_HOME": os.path.join(self.tmp, "cfg"), "APPIMAGE": self.app}
+        env = {"XDG_CONFIG_HOME": os.path.join(self.tmp, "cfg"), "APPIMAGE": self.app, "KADER_LANG": "de"}
         with unittest.mock.patch.object(sys, "frozen", True, create=True), \
                 unittest.mock.patch.dict(os.environ, env), \
                 unittest.mock.patch("companion.dtconfig.config_dir", return_value=self.cfg):

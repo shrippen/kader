@@ -11,6 +11,8 @@
   not with Lightroom itself. An angle already set in a RawTherapee profile is replaced. In a session from an older version, press
   “Finish” again to add the angle; RAW files whose RawTherapee profile turns or corrects
   the geometry of the picture are detected once more, and corrections you made to them in Kader are lost.
+- The start window, its dialogs and the terminal view (`--tui`) speak English on a system in another language than
+  German. `KADER_LANG=de` or `en` sets the language.
 
 #### Fixed
 
@@ -31,6 +33,8 @@
   Lightroom selbst. Ein Winkel, der schon im RawTherapee-Profil steht, wird ersetzt. In einer Sitzung aus einer
   älteren Version trägt ein erneutes „Fertig“ den Winkel nach; RAWs, deren RawTherapee-Profil das Bild dreht oder
   seine Geometrie korrigiert, werden noch einmal erkannt; deine Korrekturen an ihnen in Kader gehen verloren.
+- Startfenster, Dialoge und Terminal-Anzeige (`--tui`) sind auf einem System mit anderer Sprache als Deutsch
+  englisch. `KADER_LANG=de` oder `en` legt die Sprache fest.
 
 #### Behoben
 

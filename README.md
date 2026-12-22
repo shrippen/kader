@@ -107,6 +107,9 @@ Kader. RAWs werden ohne weitere Programme entwickelt (rawpy ist enthalten). Die 
 „Weitere Informationen“ → „Trotzdem ausführen“), das AppImage muss einmal ausführbar gemacht werden. Bauen:
 [packaging/README.md](packaging/README.md).
 
+Fenster, Dialoge und die Terminal-Anzeige (`--tui`) sind auf deutschem System deutsch, sonst englisch;
+`KADER_LANG=de` oder `KADER_LANG=en` legt die Sprache fest.
+
 **Mit darktable oder RawTherapee**, ohne Terminal:
 
 | Weg | So geht's | Gut für |

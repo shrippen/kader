@@ -1,4 +1,4 @@
-"""Meldungen fuer die Oberflaechen: Schluessel mit Argumenten, die Texte beider Sprachen in static/messages.json.
+"""Meldungen und Texte der Oberflaechen: Schluessel mit Argumenten, die Texte beider Sprachen in static/messages.json.
 
     msg("err_unknown_image", "7")  ->  {"key": "err_unknown_image", "args": ["7"]}
             │                              ├── Browser (static/i18n.js): beide Sprachen als Elementpaar
@@ -10,6 +10,12 @@ Meldung kann eine Liste stehen (mehrere Hinweise). Fertige Strings (alte Sitzung
 """
 import json
 import os
+import sys
+
+LANG_ENV = "KADER_LANG"
+LOCALE_VARS = ("LC_ALL", "LC_MESSAGES", "LANG")     # die erste gesetzte entscheidet, wie bei gettext
+WIN_GERMAN = 0x07                                    # primaere Sprache einer Windows-LANGID
+WIN_PRIMARY_MASK = 0x3FF
 
 PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "messages.json")
 with open(PATH, encoding="utf-8") as _f:
@@ -18,6 +24,32 @@ with open(PATH, encoding="utf-8") as _f:
 
 def msg(key, *args):
     return {"key": key, "args": list(args)}
+
+
+def ui_lang():
+    """Sprache von Startfenster, Terminal-Anzeige und Dialogen: KADER_LANG (de | en), sonst Deutsch auf deutschem
+    System und Englisch ueberall sonst."""
+    wanted = os.environ.get(LANG_ENV, "").lower()
+    if wanted in TEXTS:
+        return wanted
+    return "de" if _system_german() else "en"
+
+
+def _system_german():
+    if sys.platform == "win32":
+        import ctypes
+        return ctypes.windll.kernel32.GetUserDefaultUILanguage() & WIN_PRIMARY_MASK == WIN_GERMAN
+    name = next((os.environ[v] for v in LOCALE_VARS if os.environ.get(v)), "")
+    return name.lower().startswith("de")
+
+
+def show(message):
+    """Meldung in der Sprache der Oberflaeche."""
+    return text(message, ui_lang())
+
+
+def say(key, *args):
+    return show(msg(key, *args))
 
 
 def text(message, lang):

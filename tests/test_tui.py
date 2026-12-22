@@ -68,6 +68,9 @@ class RenderableTest(unittest.TestCase):
         self.s = make_session(self.tmp)
         self.app = make_server(self.s)
         self.addCleanup(self.app.httpd.server_close)
+        lang = unittest.mock.patch.dict(os.environ, {"KADER_LANG": "de"})
+        lang.start()
+        self.addCleanup(lang.stop)
 
     def text(self, message=None):
         from rich.console import Console
@@ -80,7 +83,7 @@ class RenderableTest(unittest.TestCase):
         self.assertIn(self.s.state["session"], out)
         self.assertIn("copies", out)
         self.assertIn(self.app.url, out)
-        self.assertIn("1 gruen", out)
+        self.assertIn("1 grün", out)
         self.assertIn("1 gesamt", out)
         self.assertIn("Server beenden", out)
 
@@ -94,7 +97,7 @@ class RenderableTest(unittest.TestCase):
         self.assertIn("OK: 1", self.text())
 
     def test_shows_transient_message(self):
-        self.assertIn("Kein Browser", self.text("Kein Browser hier gefunden - URL oben in einem anderen Geraet oeffnen."))
+        self.assertIn("Kein Browser", self.text("Kein Browser hier gefunden - URL oben in einem anderen Gerät öffnen."))
 
 
 class CliWiringTest(unittest.TestCase):
@@ -145,7 +148,7 @@ class PtySmokeTest(unittest.TestCase):
         proc = subprocess.Popen(
             [sys.executable, "-m", "companion", "open", os.path.join(tmp, "scans"),
              "--target", "copies", "--root", root, "--tui", "--idle-minutes", "5"],
-            cwd=ROOT, stdin=slave, stdout=slave, stderr=slave, env=dict(os.environ, TERM="xterm"))
+            cwd=ROOT, stdin=slave, stdout=slave, stderr=slave, env=dict(os.environ, TERM="xterm", KADER_LANG="de"))
         os.close(slave)
         self.addCleanup(lambda: proc.poll() is None and proc.kill())
 

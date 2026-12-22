@@ -27,7 +27,7 @@ COMPANION = os.path.join(ROOT, "companion")
 TEXTS = os.path.join(COMPANION, "static", "messages.json")
 LANGS = ("en", "de")
 PLACEHOLDER = re.compile(r"\{(\d+)\}")
-MAKERS = {"msg": 0, "MessageError": 0, "SessionError": 0, "_error": 1}    # Name -> Stelle des Schluessels
+MAKERS = {"msg": 0, "say": 0, "MessageError": 0, "SessionError": 0, "PluginError": 0, "_error": 1}    # Name -> Stelle des Schluessels
 
 
 def texts():
@@ -49,15 +49,19 @@ def keys_of(node):
     return None
 
 
+def name_of(node):
+    return getattr(node, "attr", getattr(node, "id", None))
+
+
 def call_name(node):
-    return getattr(node.func, "attr", getattr(node.func, "id", None))
+    return name_of(node.func)
 
 
-def error_inits(tree):
-    """super().__init__(...) in Unterklassen von SessionError"""
-    classes = [c for c in ast.walk(tree) if isinstance(c, ast.ClassDef)
-               and "SessionError" in {getattr(b, "attr", getattr(b, "id", None)) for b in c.bases}]
-    return {n for c in classes for n in ast.walk(c) if isinstance(n, ast.Call) and call_name(n) == "__init__"}
+def inits_in(tree):
+    """super().__init__(...) in Unterklassen von SessionError."""
+    subclasses = [c for c in ast.walk(tree)
+                  if isinstance(c, ast.ClassDef) and "SessionError" in map(name_of, c.bases)]
+    return {n for c in subclasses for n in ast.walk(c) if isinstance(n, ast.Call) and call_name(n) == "__init__"}
 
 
 def calls():
@@ -67,7 +71,7 @@ def calls():
             continue
         with open(path, encoding="utf-8") as f:
             tree = ast.parse(f.read())
-        inits = error_inits(tree)
+        inits = inits_in(tree)
         for node in ast.walk(tree):
             if not isinstance(node, ast.Call):
                 continue
