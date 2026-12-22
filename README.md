@@ -479,11 +479,11 @@ saubere Ende (benötigt `rich`, sonst übersprungen).
 
 ## Hinweis auf neue Versionen
 
-Kader kann auf eine neuere Version hinweisen, in der Web-Oberfläche und im Startfenster, mit Link zur Release-Seite.
-Geladen oder installiert wird nichts. Ab Werk ist das **aus**; eingeschaltet wird es in der Web-Oberfläche unter
-„Erkennungs-Einstellungen“ → „Nach neuen Versionen sehen“.
+Kader weist auf eine neuere Version hin, in der Web-Oberfläche und im Startfenster, mit Link zur Release-Seite.
+Geladen oder installiert wird nichts. Ab Werk ist das **an**; ausschalten lässt es sich im Startfenster und in der
+Web-Oberfläche unter „Erkennungs-Einstellungen“ → „Nach neuen Versionen sehen“.
 
-Eingeschaltet ruft Kader höchstens einmal am Tag `https://shrippen.github.io/versions.json` ab, ohne Parameter und ohne
+Dafür ruft Kader höchstens einmal am Tag `https://shrippen.github.io/versions.json` ab, ohne Parameter und ohne
 Angaben über dich, deine Bilder oder deine Installation. Antwort und Zeitpunkt stehen in `updates.json` im
 Einstellungsordner (Linux `~/.config/kader/`, Windows `%APPDATA%\kader\`). `KADER_UPDATE_CHECK=0` schaltet die Abfrage
 samt Schalter ab.

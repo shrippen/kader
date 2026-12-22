@@ -19,8 +19,8 @@
 - Kader remembers the frame size of 35 mm rolls you finish. If the last rolls of a camera agree, the size helps with new
   rolls that show no usable perforation, above all short or underexposed ones. It is kept on your computer only,
   without file or folder names; the README says where. The darktable plug-in's own detection does not use it.
-- Kader can tell you about a newer version, in the web UI and in the start window. It is off until you switch it on in
-  the settings, then asks shrippen.github.io at most once a day and sends nothing about you. It only shows a link.
+- Kader tells you about a newer version, in the web UI and in the start window, with a link. For this it asks
+  shrippen.github.io at most once a day and sends nothing about you. You can switch it off in both places.
 
 #### Fixed
 
@@ -53,9 +53,8 @@
   Kamera einig, hilft die Größe bei neuen Rollen ohne brauchbare Perforation, vor allem bei kurzen oder
   unterbelichteten. Sie bleibt auf deinem Rechner, ohne Datei- oder Ordnernamen; wo, steht im README. Die Erkennung
   direkt aus dem darktable-Plugin nutzt sie nicht.
-- Kader kann auf eine neuere Version hinweisen, in der Web-Oberfläche und im Startfenster. Das ist aus, bis du es in den
-  Einstellungen einschaltest; dann fragt es höchstens einmal am Tag bei shrippen.github.io nach und sendet nichts über
-  dich. Es zeigt nur einen Link.
+- Kader weist auf eine neuere Version hin, in der Web-Oberfläche und im Startfenster, mit Link. Dafür fragt es höchstens
+  einmal am Tag bei shrippen.github.io nach und sendet nichts über dich. An beiden Stellen lässt es sich ausschalten.
 
 #### Behoben
 

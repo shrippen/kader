@@ -51,7 +51,11 @@ class UpdatesTest(unittest.TestCase):
         self.now += 2 * updates.INTERVAL_S
         return updates.check()["hint"]
 
-    def test_off_until_switched_on(self):
+    def test_on_until_switched_off(self):
+        self.assertEqual(updates.check(), {"allowed": True, "enabled": True, "hint": NEWER})
+        self.net.reset_mock()
+        updates.set_enabled(False)
+        self.now += 2 * updates.INTERVAL_S
         self.assertEqual(updates.check(), {"allowed": True, "enabled": False, "hint": None})
         self.net.assert_not_called()
 
@@ -141,8 +145,7 @@ class UpdatesTest(unittest.TestCase):
             self.assertGreater(updates._context().cert_store_stats()["x509_ca"], 0)
 
     def test_no_request_if_it_cannot_be_remembered(self):
-        with unittest.mock.patch.object(updates, "ON_BY_DEFAULT", True), \
-                unittest.mock.patch.object(updates, "atomic_write_json", side_effect=PermissionError("voll")):
+        with unittest.mock.patch.object(updates, "atomic_write_json", side_effect=PermissionError("voll")):
             self.assertIsNone(updates.check()["hint"])
         self.net.assert_not_called()
 

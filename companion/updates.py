@@ -21,7 +21,7 @@ from .files import atomic_write_json, config_dir, read_json
 URL = "https://shrippen.github.io/versions.json"
 PROJECT = "kader"
 FORMAT = 1
-ON_BY_DEFAULT = False       # ohne Zustimmung keine Anfrage
+ON_BY_DEFAULT = True        # Entscheidung des Eigentuemers (12/2026)
 INTERVAL_S = 24 * 3600
 TIMEOUT_S = 5
 MAX_BYTES = 1 << 20

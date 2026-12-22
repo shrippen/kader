@@ -180,7 +180,6 @@ class Window:
         self.width = self.unit * 50
         self.mode = None
         self.update = None          # Antwort von updates.check(), aus dem Hintergrund
-        self.update_shown = False
 
         body_f = tk.Frame(root, bg=COL["bg"], padx=self.unit * 3, pady=self.unit * 2)
         body_f.pack(fill="both", expand=True)
@@ -348,28 +347,41 @@ class Window:
 
     # -- Update-Hinweis ---------------------------------------------------------
 
-    def ask_update(self):
-        """Fragt im Hintergrund nach (Netz); poll() zeigt das Ergebnis, denn Tk gehoert dem Hauptthread."""
+    def ask_update(self, change=None):
+        """Aendert auf Wunsch und fragt nach, beides im Hintergrund (Netz); poll() zeigt das Ergebnis, denn Tk gehoert
+        dem Hauptthread."""
         def ask():
+            if change:
+                change()
             self.update = updates.check()
         threading.Thread(target=ask, daemon=True).start()
 
     def show_update(self):
-        hint = (self.update or {}).get("hint")
-        if self.update_shown or not hint:
+        state, self.update = self.update, None
+        if not state or not state["allowed"]:
             return
-        self.update_shown = True
-        self.tk.Label(self.update_row, text=say("win_update", hint["version"]), font=self.f["body"], bg=COL["bg"],
-                      fg=COL["info"]).pack(side="left")
-        self._outline(self.update_row, say("win_update_hide"),
-                      lambda: self.hide_update(hint["version"])).pack(side="right")
-        self._outline(self.update_row, say("win_update_open"),
-                      lambda: webbrowser.open(hint["url"])).pack(side="right", padx=(0, self.unit))
+        tk = self.tk
+        for old in self.update_row.winfo_children():
+            old.destroy()
+        if state["hint"]:
+            self._show_hint(**state["hint"])
+        self.update_on = tk.BooleanVar(self.root, state["enabled"])
+        tk.Checkbutton(self.update_row, text=say("win_update_check"), variable=self.update_on, font=self.f["body"],
+                       bg=COL["bg"], fg=COL["fg2"], activebackground=COL["bg"], activeforeground=COL["fg0"],
+                       selectcolor=COL["bg"], highlightthickness=0, bd=0,
+                       command=lambda: self.ask_update(lambda on=self.update_on.get(): updates.set_enabled(on)),
+                       ).pack(side="bottom", anchor="w")
         self.update_row.pack(fill="x", pady=(self.unit * 2, 0), before=self.btns)
 
-    def hide_update(self, version):
-        updates.hide(version)
-        self.update_row.pack_forget()
+    def _show_hint(self, version, url):
+        row = self.tk.Frame(self.update_row, bg=COL["bg"])
+        row.pack(fill="x", pady=(0, self.unit))
+        self.tk.Label(row, text=say("win_update", version), font=self.f["body"], bg=COL["bg"],
+                      fg=COL["info"]).pack(side="left")
+        self._outline(row, say("win_update_hide"),
+                      lambda: self.ask_update(lambda: updates.hide(version))).pack(side="right")
+        self._outline(row, say("win_update_open"),
+                      lambda: webbrowser.open(url)).pack(side="right", padx=(0, self.unit))
 
     # -- Aktionen -------------------------------------------------------------
 

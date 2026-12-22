@@ -24,7 +24,7 @@ through the Lua plug-in.
 | `companion/crops.py`, `files.py` | Crops as fractions and pixels; reading and safely writing the JSON files. |
 | `companion/straight.py` | The arithmetic between the original and the straightened picture. |
 | `companion/known_rolls.py` | Frame sizes of rolls reviewed to the end, kept beside the settings and handed to the detection for new rolls of the same camera. |
-| `companion/updates.py` | Asking once a day, if switched on, whether a newer version exists; the only access to the internet. |
+| `companion/updates.py` | Asking once a day, unless switched off, whether a newer version exists; the only access to the internet. |
 | `companion/upgrade.py` | Adapts a session of an older version before the server opens it. |
 | `companion/skew.py` | From which angle a picture counts as skewed and is straightened by itself. |
 | `companion/detect.py`, `rawdetect.py` | Running the detection for a session in the background; the density image from a RAW file the detection measures on. |
