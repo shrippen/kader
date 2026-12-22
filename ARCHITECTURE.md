@@ -94,9 +94,8 @@ through the Lua plug-in.
   the companion, with two lists of endings (`AUDIT.md`, finding 3).
 - `companion/session.py` holds state, crop arithmetic and file helpers; the targets
   import it and it imports them (`AUDIT.md`, finding 4).
-- `kader.py` holds nearly the whole detection in 2425 lines; the companion calls its
-  private helpers, the server through a private helper of `detect.py`
-  (`AUDIT.md`, finding 5).
+- `kader.py` holds nearly the whole detection in over 2400 lines; the companion calls its
+  private helpers (`AUDIT.md`, finding 5).
 - Colours and thresholds are computed in three places (`AUDIT.md`, finding 7).
 - The batch run with the plug-in's protocol stands inside `kader.py`, among the
   detection (not in `AUDIT.md`).
