@@ -20,7 +20,7 @@ tui = ["rich"]            # Terminal-Statusanzeige (--tui), fuer SSH/NAS-Sitzung
 kader = "companion.__main__:main"
 
 [tool.setuptools]
-py-modules = ["kader", "film_scale", "frame_edges", "crop_rating"]
+py-modules = ["kader", "film_scale", "frame_edges", "film_consensus", "crop_reasons", "crop_rating"]
 packages = [
     "companion",
     "companion.targets",

@@ -445,6 +445,8 @@ saubere Ende (benötigt `rich`, sonst übersprungen).
 | `kader.py` | Erkennung: Bildanalyse und Crop-Erkennung (Kern) |
 | `film_scale.py` | Maßstab einer Rolle aus der Perforation |
 | `frame_edges.py` | Rahmen je Rolle aus aufsummierter Kantenevidenz (Kleinbild) |
+| `film_consensus.py` | Gemeinsame Rahmengröße je Rolle, Lage je Bild, Konfidenz (Mittelformat und Rollen ohne Rahmenkanten) |
+| `crop_reasons.py` | Begründungen der Konfidenz als Schlüssel |
 | `crop_rating.py` | Wann ein Crop als Treffer zählt und welche Farbe die Konfidenz ergibt |
 | `companion/` | Companion: lokaler Server, Sitzungen, Web-Oberfläche (`static/`), CLI (`__main__.py`) |
 | `companion/converters.py` | RAW-Konverter (Eingabe-Adapter): darktable, RawTherapee, rawpy |

@@ -15,7 +15,7 @@ through the Lua plug-in.
 
 | Path | Its one task |
 |---|---|
-| `kader.py`, `frame_edges.py`, `film_scale.py` | The detection: finding the frame (frame edges per roll for 35 mm, the older search for other formats), skew, the vote over a whole roll, the scale from the perforation. In the target one file per step. |
+| `kader.py`, `frame_edges.py`, `film_scale.py`, `film_consensus.py`, `crop_reasons.py` | The detection: finding the frame (frame edges per roll for 35 mm, the older search for other formats), skew, the vote over a whole roll, the scale from the perforation. In the target one file per step. |
 | `crop_rating.py` | The rating rules: when a crop counts as a hit, the colour from the confidence. Detection, companion and tools call it. |
 | The detection's command line (today in `kader.py`) | A way in of its own: runs a batch, has its RAW files converted by `companion/export.py` first and speaks the plug-in's protocol (queue file, progress and result lines). |
 | `kader_wrapper.py` | Starts the detection's command line or the companion with the Python of the virtual environment; what the Lua plug-in calls. |
@@ -95,7 +95,7 @@ through the Lua plug-in.
 
 - An older way of working lies beside the real one: batch script, film analysis, Tk
   interface, two analysis scripts, their result files (`AUDIT.md`, finding 2).
-- `kader.py` holds nearly the whole detection in over 2300 lines; the companion calls its
+- `kader.py` holds nearly the whole detection in about 1900 lines; the companion calls its
   private helpers (`AUDIT.md`, finding 5).
 - The batch run with the plug-in's protocol stands inside `kader.py`, among the
   detection; so this file and the companion import each other (not in `AUDIT.md`).

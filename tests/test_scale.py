@@ -96,7 +96,7 @@ class AgreementTest(unittest.TestCase):
                  for i, p in enumerate((0, 31, 77, 5, 60, 90))]
         r = fs.measure_roll_pitch(grays)
         self.assertGreater(r["agree"], acn.SCALE_CFG["agree_max"])
-        self.assertFalse(acn._scale_accepted(r, len(grays)))
+        self.assertFalse(acn.scale_accepted(r, len(grays)))
 
     def test_single_image_has_no_agreement(self):
         r = fs.measure_roll_pitch([synthetic_strip(pitch=118.4)])
@@ -104,12 +104,12 @@ class AgreementTest(unittest.TestCase):
 
 
 class ScaleGateTest(unittest.TestCase):
-    """_scale_accepted: die Uebereinstimmung sticht die Peakhoehe in beide Richtungen."""
+    """scale_accepted: die Uebereinstimmung sticht die Peakhoehe in beide Richtungen."""
 
     def gate(self, n=12, **kw):
         sc = {"pitch_frac": 0.078, "score": 0.9}
         sc.update(kw)
-        return acn._scale_accepted(sc, n)
+        return acn.scale_accepted(sc, n)
 
     def test_agreement_beats_high_score(self):
         self.assertTrue(self.gate(agree=0.001))
@@ -125,8 +125,8 @@ class ScaleGateTest(unittest.TestCase):
         self.assertFalse(self.gate(score=0.35, n=2))            # kleine Rolle braucht den Zuschlag
 
     def test_needs_a_pitch(self):
-        self.assertFalse(acn._scale_accepted(None, 12))
-        self.assertFalse(acn._scale_accepted({"score": 0.9, "agree": 0.0}, 12))
+        self.assertFalse(acn.scale_accepted(None, 12))
+        self.assertFalse(acn.scale_accepted({"score": 0.9, "agree": 0.0}, 12))
 
 
 class RollSizeTest(unittest.TestCase):

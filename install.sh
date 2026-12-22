@@ -112,7 +112,7 @@ if [ -f "$SCRIPT_DIR/kader.py" ]; then
     chmod +x "$PLUGIN_DIR/kader.py"
     echo "  ✓ ${PLUGIN_DIR}/kader.py"
     # Module neben kader.py, die Erkennung und Companion einbinden
-    for MODULE in film_scale.py frame_edges.py crop_rating.py; do
+    for MODULE in film_scale.py frame_edges.py film_consensus.py crop_reasons.py crop_rating.py; do
         cp "$SCRIPT_DIR/$MODULE" "$PLUGIN_DIR/"
         echo "  ✓ ${PLUGIN_DIR}/${MODULE}"
     done
