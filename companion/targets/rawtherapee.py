@@ -58,7 +58,7 @@ class RawTherapeeTarget(Target):
             if os.path.exists(side):
                 with open(side, encoding="utf-8") as f:
                     text = f.read()
-            for section, values in _sections(e, size, img.get("export_deg") or 0.0).items():
+            for section, values in _sections(e, size).items():
                 text = pp3.set_values(text, section, values)
             tmp = side + ".tmp"
             with open(tmp, "w", encoding="utf-8") as f:
@@ -70,17 +70,17 @@ class RawTherapeeTarget(Target):
         return {"status": status, **({"message": "; ".join(notes)} if notes else {})}
 
 
-def _sections(e, size, base):
-    """Werte je Abschnitt des Profils fuer einen Planeintrag; ``base`` = Drehung, die der Export schon hatte."""
+def _sections(e, size):
+    """Werte je Abschnitt des Profils fuer einen Planeintrag."""
     out = {"General": {"ColorLabel": COLOR_LABELS[e["label"]]}}
     if e["apply"]:
         deg = e.get("angle") or 0.0
         px = crop_to_pixels(crop_same_size(e["crop"], size, deg), *size)
         out["Crop"] = {"Enabled": True, "X": px["x"], "Y": px["y"], "W": px["width"],
                        "H": px["height"], "FixedRatio": False}
-        out.update(pp3.rotation(base + deg))
+        out.update(pp3.rotation(deg))
     elif e.get("was_applied"):
         out["Crop"] = {"Enabled": False}
         if e.get("was_angle"):
-            out.update(pp3.rotation(base))
+            out.update(pp3.rotation(0.0))
     return out

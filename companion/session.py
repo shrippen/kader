@@ -766,7 +766,7 @@ class Session:
 
     def set_export(self, iid, rel_path):
         with self.lock:
-            self.image(iid).update(export=rel_path, export_deg=0.0)      # neu exportiert: ungedreht (upgrade.py)
+            self.image(iid)["export"] = rel_path
 
     def mark_analysis_done(self):
         with self.lock:
