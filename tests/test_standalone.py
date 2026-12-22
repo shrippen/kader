@@ -1029,11 +1029,10 @@ class LauncherTest(Tmp):
         cli.assert_called_once_with(["check", self.tmp])
 
     def test_failure_is_shown_with_captured_output(self):
-        # leerer Ordner: kader open meldet den Fehler auf stderr, ohne Konsole waere er unsichtbar
-        with unittest.mock.patch.dict(os.environ, KADER_LANG="de"):
-            self.assertEqual(self.launcher.main([self.tmp]), 1)
-        self.assertEqual(len(self.errors), 1)
-        self.assertIn("Fehler", self.errors[0])
+        with unittest.mock.patch.dict(os.environ, KADER_LANG="de"), \
+                unittest.mock.patch("companion.window.unavailable_reason", return_value=None):
+            self.assertEqual(self.launcher.main([self.tmp]), 1)     # leer; steht sonst nur auf stderr, also unsichtbar
+        self.assertRegex("\n---\n".join(self.errors), r"\AFehler: Keine Bilder in [^\n]+\Z")
 
     def test_crash_is_shown_as_traceback(self):
         with unittest.mock.patch("companion.__main__.main", side_effect=RuntimeError("kaputt")):
