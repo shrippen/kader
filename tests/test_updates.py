@@ -8,6 +8,7 @@ import os
 import shutil
 import sys
 import tempfile
+import threading
 import unittest
 import unittest.mock
 from http.client import BadStatusLine
@@ -15,7 +16,7 @@ from http.client import BadStatusLine
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from companion import updates                           # noqa: E402
+from companion import updates, window                   # noqa: E402
 
 NEWER = {"version": "99.1.0", "url": "https://example.com/v99"}
 
@@ -143,6 +144,19 @@ class UpdatesTest(unittest.TestCase):
         nowhere = {"SSL_CERT_FILE": self.tmp + "/fehlt", "SSL_CERT_DIR": self.tmp}
         with unittest.mock.patch.dict(os.environ, nowhere):
             self.assertGreater(updates._context().cert_store_stats()["x509_ca"], 0)
+
+    def test_last_click_in_the_start_window_counts(self):
+        """Die Klicks warten auf eine langsame Antwort und duerfen sich dabei nicht ueberholen."""
+        w = window.Window.__new__(window.Window)            # ohne Tk
+        w.update, w.update_changes, w.update_lock = None, [], threading.Lock()
+        started = []
+        with unittest.mock.patch.object(window.threading, "Thread",
+                                        lambda target, daemon: started.append(target) or unittest.mock.Mock()):
+            for on in (True, False):
+                w.ask_update(lambda on=on: updates.set_enabled(on))
+        for ask in reversed(started):                       # der zweite Thread kommt zuerst dran
+            ask()
+        self.assertFalse(w.update["enabled"])
 
     def test_no_request_if_it_cannot_be_remembered(self):
         with unittest.mock.patch.object(updates, "atomic_write_json", side_effect=PermissionError("voll")):

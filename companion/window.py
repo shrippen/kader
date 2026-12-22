@@ -180,6 +180,7 @@ class Window:
         self.width = self.unit * 50
         self.mode = None
         self.update = None          # Antwort von updates.check(), aus dem Hintergrund
+        self.update_changes, self.update_lock = [], threading.Lock()
 
         body_f = tk.Frame(root, bg=COL["bg"], padx=self.unit * 3, pady=self.unit * 2)
         body_f.pack(fill="both", expand=True)
@@ -350,10 +351,14 @@ class Window:
     def ask_update(self, change=None):
         """Aendert auf Wunsch und fragt nach, beides im Hintergrund (Netz); poll() zeigt das Ergebnis, denn Tk gehoert
         dem Hauptthread."""
+        self.update_changes.append(change)
+
         def ask():
-            if change:
-                change()
-            self.update = updates.check()
+            with self.update_lock:          # der Reihe nach: der letzte Klick gilt
+                due = self.update_changes.pop(0)
+                if due:
+                    due()
+                self.update = updates.check()
         threading.Thread(target=ask, daemon=True).start()
 
     def show_update(self):
