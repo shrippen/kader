@@ -392,8 +392,8 @@ class Handler(BaseHTTPRequestHandler):
             state = s.public_state()
             state["analysis"] = dict(a.progress)
             try:
-                from .detect import _acn
-                state["formats"] = list(_acn().ASPECT_RATIOS)
+                from .detect import formats
+                state["formats"] = formats()
             except Exception:       # noqa: BLE001 - ohne cv2 bleibt die Liste leer
                 state["formats"] = []
             return self._send(200, state)

@@ -8,7 +8,7 @@ batch_test.py	main	ccn=40 length=142
 companion/__main__.py	_open	ccn=23
 companion/dtconfig.py	imported	nesting=5
 companion/server.py	_api	ccn=53 length=100
-companion/session.py	-	lines=1047
+companion/session.py	-	lines=1039
 companion/session.py	patch_images	ccn=30 nesting=5
 companion/sources.py	folder_job	ccn=33
 companion/static/app.js	onAction	ccn=16
@@ -17,9 +17,9 @@ companion/static/editor.js	dragCrop	ccn=24 nesting=6
 companion/static/editor.js	onClick	ccn=23 nesting=8
 companion/static/editor.js	onKey	ccn=26
 companion/static/editor.js	renderSide	ccn=19
-companion/static/editor.js	skewHtml	ccn=22
+companion/static/editor.js	skewHtml	ccn=20
 companion/static/gallery.js	onGlobalKey	ccn=26
-companion/static/gallery.js	updateTile	ccn=30
+companion/static/gallery.js	updateTile	ccn=28
 companion/static/ui.js	guard	nesting=5
 companion/targets/darktable_xmp.py	update_xmp	ccn=33
 companion/window.py	snapshot	ccn=16

@@ -30,7 +30,7 @@ from datetime import datetime, timezone
 
 import crop_rating
 
-from . import targets
+from . import skew, targets
 
 DEFAULT_ROOT = os.environ.get("KADER_CACHE") or os.path.join(
     os.path.expanduser("~"), ".cache", "kader")
@@ -124,8 +124,6 @@ def crop_to_pixels(crop, img_w, img_h):
 
 
 MAX_STRAIGHTEN_DEG = 10.0
-AUTO_STRAIGHTEN_MIN_DEG = 0.3      # ab diesem gemessenen Tilt wird standardmaessig geradegestellt
-AUTO_STRAIGHTEN_MIN_CONF = 0.4
 
 
 def straight_size(size, deg):
@@ -324,11 +322,7 @@ class Session:
             deg = float(st.get("deg") or 0.0)
             return deg if abs(deg) >= 0.01 else None
         # Standard: gemessenen Tilt anwenden, wenn er merklich und verlaesslich ist
-        sk = (img.get("detected") or {}).get("skew") or {}
-        if sk.get("deg") is not None and abs(sk["deg"]) >= AUTO_STRAIGHTEN_MIN_DEG \
-                and (sk.get("conf") or 0.0) >= AUTO_STRAIGHTEN_MIN_CONF:
-            return float(sk["deg"])
-        return None
+        return skew.auto_deg((img.get("detected") or {}).get("skew"))
 
     def effective_crop(self, img):
         """Aktueller Crop im aktuellen Bezugsrahmen (Original oder geradegestellt).
@@ -356,10 +350,8 @@ class Session:
         deg, size = self.straight_deg(img), img.get("export_size")
         if deg and size:
             # korrigierte Erkennung (Pipeline-Schritt 3), sofern fuer diesen Winkel gerechnet
-            st = (det.get("skew") or {}).get("straight")
-            if st and abs(st["deg"] - deg) < 0.15:
-                return st["crop"]
-            return crop_to_straight(det["crop"], size, deg)
+            return skew.corrected_crop(det.get("skew"), deg) \
+                or crop_to_straight(det["crop"], size, deg)
         return det["crop"]
 
     def orig_crop(self, img):
@@ -410,7 +402,7 @@ class Session:
             "confidence": det.get("confidence"),
             "method": det.get("method"), "reasons": det.get("reasons", []),
             "conf_parts": det.get("conf_parts"),
-            "skew": det.get("skew"),
+            "skew": skew.public(det.get("skew"), self.straight_deg(img)),
             "detected_crop": self.detected_crop(img),
             "straighten": self.straight_deg(img),
             "view_size": self._view_size(img),

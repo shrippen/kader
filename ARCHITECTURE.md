@@ -21,6 +21,7 @@ through the Lua plug-in.
 | `kader_wrapper.py` | Starts the detection's command line or the companion with the Python of the virtual environment; what the Lua plug-in calls. |
 | `kader.lua` | The darktable plug-in: starts detection or companion for the selected pictures and writes crop and rotation into darktable. |
 | `companion/session.py` | The state of one review: pictures, crops, decisions, colours. |
+| `companion/skew.py` | From which angle a picture counts as skewed and is straightened by itself. |
 | `companion/detect.py`, `rawdetect.py` | Running the detection for a session in the background; the density image from a RAW file the detection measures on. |
 | `companion/programs.py`, `export.py`, `converters.py`, `pp3.py` | The outside programs: finding them; turning RAW files into JPEG with darktable-cli, RawTherapee or rawpy. |
 | `companion/sources.py`, `thumbs.py`, `orientation.py` | What a folder contains; thumbnails and image sizes; how a file is stored rotated. |
@@ -76,7 +77,7 @@ through the Lua plug-in.
 | Change | Touch |
 |---|---|
 | A change to how the frame is found | The file of its step in the detection, a test in `tests/`; then `tools/eval.py` on the test photos |
-| A new film format | The list of formats in the detection; until the browser's own list is gone, also `companion/static/app.js` |
+| A new film format | The list of formats in the detection; the web interface gets it from there |
 | A new output | A file in `companion/targets/`, its entry in `companion/targets/__init__.py`, a test; its texts in both languages in `companion/static/i18n.js`, its limit in `companion/static/app.js` |
 | A new way to convert RAW files | `companion/converters.py`, the program in `companion/programs.py` |
 | A new call of the web interface | `companion/server.py`, `companion/static/api.js`, the page's file in `static/` |
@@ -97,7 +98,5 @@ through the Lua plug-in.
   private helpers, the server through a private helper of `detect.py`
   (`AUDIT.md`, finding 5).
 - Colours and thresholds are computed in three places (`AUDIT.md`, finding 7).
-- The browser keeps a list of film formats of its own, which differs already, and
-  decides itself from which angle a picture counts as skewed (not in `AUDIT.md`).
 - The batch run with the plug-in's protocol stands inside `kader.py`, among the
   detection (not in `AUDIT.md`).

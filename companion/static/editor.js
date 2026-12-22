@@ -236,12 +236,10 @@ function skewHtml(img) {
   const sk = img.skew, locked = !isEditable();
   if (!sk || sk.deg == null) return `<div><div class="h-label" role="heading" aria-level="3">${T('skew')}</div><p class="field-hint">${T('skew_none')}</p></div>`;
   const sides = Object.entries(sk.sides || {}).map(([k, v]) => `${S('side_' + k)} ${fmtDeg(v)}`).join(' · ');
-  const strong = Math.abs(sk.deg) >= 0.5;
   const rows = `<div class="hud"><span>${T('skew_measured')} <b>${fmtDeg(sk.deg)}</b> ${sk.deg > 0 ? T('skew_cw') : T('skew_ccw')}</span>
-    <span>${T('skew_sure')} <b>${sk.conf.toFixed(2)}</b>${sk.conf < 0.4 ? ' · ' + T('skew_unsure') : ''}</span></div>
+    <span>${T('skew_sure')} <b>${sk.conf.toFixed(2)}</b>${sk.unsure ? ' · ' + T('skew_unsure') : ''}</span></div>
     <p class="field-hint">${esc(sides)}</p>`;
   let ctl;
-  const corrected = img.straighten != null && sk.straight && Math.abs(sk.straight.deg - img.straighten) < 0.15;
   // Texte je Modus: darktable dreht selbst, Kalibrierung speichert den Winkel, eigenstaendig je nach Ziel
   const sfx = { darktable: '', folder: '_folder', standalone: '_std' }[store.s.mode] ?? '';
   const onKey = { darktable: 'skew_on', folder: 'skew_on_folder', standalone: 'skew_on_std' }[store.s.mode] || 'skew_on';
@@ -255,9 +253,9 @@ function skewHtml(img) {
         <input class="input deg-input" id="ed-deg" data-deg type="number" step="0.1" min="-10" max="10" value="${img.straighten}"${locked ? ' disabled' : ''}>
         <button type="button" class="btn btn-outline btn-sm" data-act="straighten-off"${locked ? ' disabled' : ''}>${T('skew_off')}</button></div>
       <p class="field-hint">${T(target)}</p>${noRotate}
-      ${!img.manual_crop ? `<p class="field-hint">${T(corrected ? 'skew_corrected' : 'skew_transformed')}</p>` : ''}</div>`;
+      ${!img.manual_crop ? `<p class="field-hint">${T(sk.corrected ? 'skew_corrected' : 'skew_transformed')}</p>` : ''}</div>`;
   } else {
-    ctl = `<button type="button" class="btn ${strong ? 'btn-accent' : 'btn-outline'} btn-sm" data-act="straighten-on"${locked ? ' disabled' : ''}>${S(sfx === '' ? 'skew_do' : 'skew_do_std', fmtDeg(sk.deg))}</button>
+    ctl = `<button type="button" class="btn ${sk.noted ? 'btn-accent' : 'btn-outline'} btn-sm" data-act="straighten-on"${locked ? ' disabled' : ''}>${S(sfx === '' ? 'skew_do' : 'skew_do_std', fmtDeg(sk.deg))}</button>
       <p class="field-hint">${T(sfx === '' ? 'skew_off_h' : `skew_off${sfx}_h`)}</p>${noRotate}`;
   }
   return `<div><div class="h-label" role="heading" aria-level="3">${T('skew')}</div>${rows}${ctl}</div>`;

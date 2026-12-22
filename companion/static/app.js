@@ -218,13 +218,11 @@ function renderToolbar() {
 
 const GUIDE_LANGS = ['en', 'de'];
 const GUIDE_RULES = ['guide_fill', 'guide_border', 'guide_holes', 'guide_roll'];
-const FORMATS_FALLBACK = ['35mm', '6x6', '6x7', '6x9', '4x5'];
 function renderSettings() {
   const s = store.s, st = s.settings;
   $('settings-summary').innerHTML = T('settings_title');
   if (!settingsBuilt) {
     settingsBuilt = true;
-    const fmts = (s.formats && s.formats.length ? s.formats : FORMATS_FALLBACK);
     $('settings-body').innerHTML = `
       <div class="panel-grid">
         <div class="field range" id="rg-g"><label for="st-green">${T('threshold_green')}</label><div class="range-row"><input id="st-green" type="range" min="0" max="100"><output class="range-out" id="st-green-out"></output></div></div>
@@ -232,7 +230,7 @@ function renderSettings() {
         <div class="field wide"><span class="field-hint" id="st-hint"></span></div>
       </div>
       <div>
-        <div class="setting"><b>${T('format')}</b><div class="ctl"><div class="seg" role="group" id="st-format">${fmts.map((f) => `<button type="button" data-format="${esc(f)}" aria-pressed="false">${esc(f)}</button>`).join('')}</div></div></div>
+        <div class="setting"><b>${T('format')}</b><div class="ctl"><div class="seg" role="group" id="st-format">${s.formats.map((f) => `<button type="button" data-format="${esc(f)}" aria-pressed="false">${esc(f)}</button>`).join('')}</div></div></div>
         <div class="setting"><b>${T('aspect')}</b><span>${T('aspect_h')}</span><div class="ctl"><input class="input" id="st-aspect" aria-label="${esc(S('aspect'))}" type="number" step="0.01" min="0.2" max="5" inputmode="decimal"></div></div>
         <div class="setting"><b>${T('film_border')}</b><span>${T('film_border_h')}</span><div class="ctl"><input class="input" id="st-fbl" aria-label="${esc(S('film_border'))}" type="number" min="0" max="255" inputmode="numeric"></div></div>
         <div class="setting"><b>${T('no_penalty')}</b><div class="ctl"><button type="button" class="switch" role="switch" aria-checked="false" id="st-nopen" aria-label="${esc(S('no_penalty'))}"><span class="switch-track"></span></button></div></div>

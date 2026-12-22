@@ -106,7 +106,7 @@ function updateTile(el, img) {
   }
   const sk = img.skew;
   if (img.straighten) badges.push(pill(`${T('straightened')} ${fmtDeg(img.straighten)}`, 'hl'));
-  else if (sk && sk.deg != null && Math.abs(sk.deg) >= 0.5 && sk.conf >= 0.4) badges.push(pill(`${T('skewed')} ${fmtDeg(sk.deg)}`));
+  else if (sk && sk.tilted) badges.push(pill(`${T('skewed')} ${fmtDeg(sk.deg)}`));
   if (img.decision === 'skip') badges.push(pill(T('skip'), 'off'));
   if (img.decision === 'accept') badges.push(pill(T('accept')));
   if (store.s.mode === 'standalone' && !img.target_ok) badges.push(pill(T('target_skip_badge'), 'off'));

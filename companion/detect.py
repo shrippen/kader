@@ -22,12 +22,18 @@ if ROOT not in sys.path:
 from . import converters             # noqa: E402
 from . import export as exp          # noqa: E402
 from .session import SessionError, crop_from_pixels, crop_to_straight   # noqa: E402
+from .skew import AUTO_MIN_DEG       # noqa: E402
 from .thumbs import image_size       # noqa: E402
 
 
 def _acn():
     import kader as acn   # importiert cv2/numpy erst bei Bedarf
     return acn
+
+
+def formats():
+    """Namen der Filmformate, die die Erkennung kennt."""
+    return list(_acn().ASPECT_RATIOS)
 
 
 def _single_worker(item):
@@ -45,9 +51,6 @@ def _single_worker(item):
     r["input_file"] = os.path.abspath(path)
     r["_img_w"], r["_img_h"] = full.shape[1], full.shape[0]
     return r
-
-
-CORRECT_MIN_DEG = 0.3      # darunter lohnt die korrigierte Erkennung nicht
 
 
 def straighten_gray(gray, deg):
@@ -75,7 +78,7 @@ def _skew_worker(item):
     sx, sy, sw, sh = int(x * scale), int(y * scale), max(8, int(w * scale)), max(8, int(h * scale))
     out = acn.measure_skew(small, sx, sy, sw, sh)
     deg = out.get("deg")
-    if deg is None or abs(deg) < CORRECT_MIN_DEG:
+    if deg is None or abs(deg) < AUTO_MIN_DEG:
         return out
     ih, iw = small.shape
     start = crop_to_straight([sx / iw, sy / ih, (sx + sw) / iw, (sy + sh) / ih], (iw, ih), deg)
