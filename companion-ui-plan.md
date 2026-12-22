@@ -42,8 +42,7 @@ Nicht zufrieden in darktable?
 
 - **Alles Raw, Export durch darktable:** Es wird davon ausgegangen, dass im
   Zweifel alle Bilder Raws sind. Python liest **nie** Raws selbst (kein
-  rawpy/libraw). Der bestehende Export `export_raws_via_darktable()` in
-  `kader.py` wird wiederverwendet: `darktable-cli` mit eigener
+  rawpy/libraw). Den Export macht `companion/export.py`: `darktable-cli` mit eigener
   temporärer Config und `write_sidecar_files=never`, also ohne die laufende
   darktable-Instanz zu stören und ohne XMP zu überschreiben. Lua übergibt nur
   Pfade/IDs. Das eine Export-Bild dient für Erkennung, Thumbnails,

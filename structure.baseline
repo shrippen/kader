@@ -32,7 +32,7 @@ kader.lua	-	lines=1531
 kader.lua	check_batch	ccn=31 length=111
 kader.lua	companion_apply	ccn=38 length=105
 kader.lua	detect_and_queue	length=101
-kader.py	-	lines=2347
+kader.py	-	lines=2345
 kader.py	_resolve_format	ccn=16
 kader.py	_run_batch_pipeline	length=83
 kader.py	apply_film_consensus	ccn=93 length=352

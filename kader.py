@@ -2101,7 +2101,7 @@ def compute_batch(image_paths, confidence_threshold, debug, default_format,
 
 def _convert_raws(image_paths, folder):
     """Entwickelt die RAWs nach ``folder``. Liefert ({original: jpeg}, Zahl der RAWs)."""
-    from companion import export, messages
+    from companion import export
 
     raws = [p for p in image_paths if export.is_raw(p)]
     if not raws:
@@ -2112,9 +2112,7 @@ def _convert_raws(image_paths, folder):
     print(f"BATCHINFO raw_export={len(raws)}", file=sys.stderr, flush=True)
 
     def on_done(path, out, error):
-        if error:
-            print(f"WARN: {path}: {messages.text(error, 'de')}", file=sys.stderr, flush=True)
-        else:
+        if not error:           # Fehler meldet export_many
             converted[os.path.abspath(path)] = out
         print(f"PROGRESS {next(finished)}/{total}", file=sys.stderr, flush=True)
 
