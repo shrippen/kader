@@ -50,9 +50,9 @@ Der Soll-Aufbau (Bausteine, Schichten, wo Neues hingehört) steht in `ARCHITECTU
 ## Architektur: Drei-Phasen-Pipeline
 1. **Pass A** (`--measure-aspect`): Misst Bild-Aspect pro Bild OHNE
    Ziel-Vorurteil. Polaritaets-adaptive Span-Suche, ~1s/Bild.
-2. **Film-Aspect-Bestimmung** (`determine_film_aspects`): Portrait-
+2. **Film-Aspect-Bestimmung** (in `compute_batch`): Portrait-
    Normalisierung, bestkontrasteste Messung + Konsens (+/-10%),
-   Fallback 1.5 bei <3 validen.
+   Fallback auf das gewaehlte Format bei <3 validen.
 3. **Pass B** (volle Erkennung): Stage 1 + Stage 2 mit `--aspect-ratio`
    aus Schritt 2. Geometry-Fallback + Expand-Height nutzen das echte Format.
 
@@ -68,14 +68,6 @@ Der Soll-Aufbau (Bausteine, Schichten, wo Neues hingehört) steht in `ARCHITECTU
 - Nutzer-Definition "sauberer Crop": moeglichst wenig Filmrand, Aspect
   ist Richtwert kein Dogma. Geometry-Fallback nur bei starker Abweichung
   (>15%) und nur wenn er den Crop tatsaechlich verbessert.
-
-## Architektur: Drei-Phasen-Pipeline
-1. **Pass A** (`--measure-aspect`): Misst Bild-Aspect pro Bild OHNE
-   Ziel-Vorurteil. Nur Dark-Span + Bright-Span, kein Scoring/Merge. ~1s/Bild.
-2. **Film-Aspect-Bestimmung** (`determine_film_aspects`): Portrait-
-   Normalisierung (a<1 -> 1/a), Median pro Film, Fallback 1.5 bei <3 validen.
-3. **Pass B** (volle Erkennung): Stage 1 + Stage 2 mit `--aspect-ratio`
-   aus Schritt 2. Geometry-Fallback + Expand-Height nutzen das echte Format.
 
 ## Wichtige Erkenntnisse
 - Aspect-Strafe in Stage 1 wuerde das Format-Erkennen verhindern
