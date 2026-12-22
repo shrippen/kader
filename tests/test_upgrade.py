@@ -9,6 +9,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from companion import upgrade                               # noqa: E402
+from companion import files                                 # noqa: E402
 from companion.files import read_json                       # noqa: E402
 from companion.session import STATE_VERSION                 # noqa: E402
 from test_straighten_targets import AngleCase, H, W         # noqa: E402
@@ -18,6 +19,9 @@ class UpgradeTest(AngleCase):
     def old(self, s):
         s.state["v"] = 1
         s.save()
+        record = read_json(s.path("applied.json"))
+        del record["targets"]               # gab es noch nicht
+        files.atomic_write_json(s.path("applied.json"), record)
 
     def raw_session(self, profile):
         """RAW, dessen Export eine aeltere Version mit dem Profil entwickelt hat, von Hand korrigiert und fertig."""
@@ -87,12 +91,78 @@ class UpgradeTest(AngleCase):
                 with open(side, encoding="utf-8") as f:
                     self.assertIn(key, f.read())
 
+    def test_angle_is_written_after_another_target_was_finished(self):
+        s, path = self.finished("xmp", "b.nef")
+        side = os.path.splitext(path)[0] + ".xmp"
+        with open(side, encoding="utf-8") as f:
+            text = f.read()
+        with open(side, "w", encoding="utf-8") as f:
+            f.write(text.replace('CropAngle="3', 'CropAngle="0'))
+        s.reopen()
+        s.set_target("json")
+        s.finish()
+        self.old(s)
+        upgrade.upgrade(s)
+        s.reopen()
+        s.set_target("xmp")
+        s.finish()
+        with open(side, encoding="utf-8") as f:
+            self.assertIn('CropAngle="3.000000"', f.read())
+
+    def test_angle_left_in_a_profile_is_replaced(self):
+        """Der Crop ist am ungedrehten Bild gemessen, weil RawTherapee die Datei nicht entwickelt hat."""
+        s, path = self.finished("rawtherapee", "a.jpg", straighten=None)
+        with open(path + ".pp3", encoding="utf-8") as f:
+            text = f.read()
+        with open(path + ".pp3", "w", encoding="utf-8") as f:
+            f.write(text.replace("Degree=0.0", "Degree=1.5"))
+        self.old(s)
+        upgrade.upgrade(s)
+        s.reopen()
+        s.finish()
+        with open(path + ".pp3", encoding="utf-8") as f:
+            self.assertNotIn("1.5", f.read())
+
+    def test_darktable_gets_every_crop_again(self):
+        """Aeltere Versionen schrieben Crops, die darktable bis 5.2 falsch liest."""
+        for target in ("darktable", "darktable_xmp"):
+            with self.subTest(target):
+                s = self.session(target, [(self.file(target + "/a.nef"), 0.9, [W, H])], converter="rawpy")
+                s.finish()
+                if target == "darktable":
+                    files.atomic_write_json(s.path("result.json"), {
+                        "revision": s.revision, "status": "ok", "images": {"1": {"status": "ok"}}})
+                    s.refresh_from_disk()
+                self.assertEqual(s.phase, "applied")
+                self.old(s)
+                upgrade.upgrade(s)
+                s.reopen()
+                self.assertTrue(s.build_plan()[0][0]["changed"])
+
+    def test_plan_from_before_the_update_leaves_crops_outdated(self):
+        """Das Plugin ueberspringt, was der alte Plan "unveraendert" nennt: die Datei bleibt falsch."""
+        s = self.session("darktable", [(self.file("a.nef"), 0.9, [W, H])], converter="rawpy")
+        report = {"status": "ok", "images": {"1": {"status": "skipped"}}}
+        for _ in range(2):
+            s.finish()
+            files.atomic_write_json(s.path("result.json"), {"revision": s.revision, **report})
+            if s.revision == 1:
+                s.refresh_from_disk()
+                s.reopen()
+        self.old(s)
+        upgrade.upgrade(s)
+        s.refresh_from_disk()
+        s.reopen()
+        self.assertTrue(s.build_plan()[0][0]["changed"])
+
     def test_other_targets_keep_their_record(self):
         s, _ = self.finished("copies", "a.jpg")
         applied = read_json(s.path("applied.json"))
         self.old(s)
         upgrade.upgrade(s)
-        self.assertEqual(read_json(s.path("applied.json")), applied)
+        self.assertEqual(read_json(s.path("applied.json"))["images"], applied["images"])
+        s.reopen()
+        self.assertFalse(s.build_plan()[0][0]["changed"])
 
 
 if __name__ == "__main__":

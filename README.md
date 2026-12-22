@@ -250,7 +250,7 @@ Sidecar im Ordner – der häufigste Fall bei frisch digitalisierten Rollen – 
 du eigentlich `xmp` oder `rawtherapee` willst; wähle dann in der Web-UI bewusst um.
 
 Die Originale werden nie verändert. Sidecars werden **ergänzt**: vorhandene Einstellungen bleiben stehen, nur Crop, Winkel
-und Farblabel werden gesetzt. Ausgabeordner tragen die Markierung `.autocrop-output` und werden bei der nächsten Suche übersprungen.
+und Farblabel werden gesetzt. Ausgabeordner tragen die Markierung `.kader-output` und werden bei der nächsten Suche übersprungen.
 
 `xmp` schreibt nur für proprietäre RAWs. Enthält eine Sitzung auch JPEG/TIFF/PNG/DNG, werden diese von `xmp` nicht
 geschrieben – die Web-UI markiert sie mit einer Kachel „nicht geschrieben“ und erklärt es im Crop-Editor, **bevor** du

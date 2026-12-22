@@ -29,7 +29,7 @@ from datetime import datetime
 import crop_rating
 from crop_rating import GROUPS
 
-from . import known_rolls, messages, patches, skew, targets, view
+from . import applied, known_rolls, messages, patches, skew, targets, view
 from .crops import crop_from_pixels
 from .files import atomic_write_json, content_hash, fingerprint, now_iso, read_json
 from .messages import SessionError
@@ -258,12 +258,12 @@ class Session:
 
     def public_state(self):
         with self.lock:
-            return view.state(self, read_json(self.path("applied.json"), {}) or {}, self._count_changed())
+            return view.state(self, applied.load(self.dir), self._count_changed())
 
     def _count_changed(self):
         """Zahl der Bilder, deren Stand vom zuletzt angewendeten abweicht."""
-        applied = (read_json(self.path("applied.json"), {}) or {}).get("images", {})
-        return sum(self._entry_changed(img, applied.get(str(img["id"]))) for img in self.state["images"].values())
+        written = applied.entries(self.dir, self.target_name)
+        return sum(self._entry_changed(img, written.get(str(img["id"]))) for img in self.state["images"].values())
 
     # -- Mutationen (nur in editierbaren Phasen) -----------------------------
 
@@ -533,21 +533,14 @@ class Session:
 
     # -- Fertig / Plan / Rueckkehr -------------------------------------------
 
-    @staticmethod
-    def _entry_key(entry):
-        return (entry.get("apply"), tuple(entry.get("crop") or ()), entry.get("label"),
-                entry.get("angle") or 0.0)
-
-    def _entry_changed(self, img, applied_entry):
-        """Weicht der aktuelle Stand vom zuletzt angewendeten ab?"""
+    def _entry_changed(self, img, written):
+        """Weicht der aktuelle Stand von dem ab, was das Ziel zuletzt geschrieben hat?"""
         cur = {"apply": self.will_apply(img), "crop": self.effective_crop(img),
                "label": self.group_of(img), "angle": self.straight_deg(img)}
-        if applied_entry is None:
-            return True                # nie angewendet (auch das Label zaehlt)
-        return self._entry_key(cur) != self._entry_key(applied_entry)
+        return not applied.same(cur, written)
 
     def build_plan(self):
-        applied = (read_json(self.path("applied.json"), {}) or {}).get("images", {})
+        written = applied.entries(self.dir, self.target_name)
         entries, warnings = [], []
         for img in self.state["images"].values():
             fp_now = fingerprint(img["path"])
@@ -565,10 +558,10 @@ class Session:
                 entry["skip_reason"] = "changed"
                 warnings.append({"id": img["id"], "filename": img["filename"],
                                  "reason": "changed"})
-            prev = applied.get(str(img["id"])) or {}
+            prev = written.get(str(img["id"])) or {}
             entry["was_applied"] = bool(prev.get("apply"))   # das Ziel nimmt den Crop dann zurueck
             entry["was_angle"] = prev.get("angle")           # ... und ggf. die Drehung
-            entry["changed"] = self._entry_changed(img, applied.get(str(img["id"])))
+            entry["changed"] = self._entry_changed(img, prev)
             if stale:
                 entry["changed"] = False
             entries.append(entry)
@@ -635,17 +628,7 @@ class Session:
             imgs = res.get("images") or {}
             if status != "failed":
                 plan = read_json(self.path("plan.json"), {}) or {}
-                applied = read_json(self.path("applied.json"),
-                                    {"images": {}}) or {"images": {}}
-                by_id = {str(e["id"]): e for e in plan.get("images", [])}
-                for iid, r in imgs.items():
-                    e = by_id.get(str(iid))
-                    if e and r.get("status") in ("ok", "skipped"):
-                        applied["images"][str(iid)] = {
-                            "apply": e["apply"], "crop": e["crop"],
-                            "label": e["label"], "angle": e.get("angle")}
-                applied["revision"] = self.revision
-                atomic_write_json(self.path("applied.json"), applied)
+                applied.remember(self.dir, self.target_name, self.revision, plan.get("images", []), imgs)
             self.state["phase"] = "apply_failed" if status == "failed" else "applied"
             self.save()
 
@@ -680,19 +663,11 @@ class Session:
             self.state["phase"] = "apply_failed"
             self.save()
             return
-        applied = read_json(self.path("applied.json"), {"images": {}}) or {"images": {}}
-        applied.setdefault("images", {})
-        for e in plan["images"]:
-            r = (report or {}).get(str(e["id"]), {"status": "ok"})
-            if r.get("status") in ("ok", "skipped"):
-                applied["images"][str(e["id"])] = {
-                    "apply": e["apply"], "crop": e["crop"], "label": e["label"],
-                    "angle": e.get("angle")}
-        applied["revision"] = self.revision
-        applied["target"] = target.name
-        atomic_write_json(self.path("applied.json"), applied)
-        result = {"revision": self.revision, "status": "ok", "target": target.name, "images": report or {}}
-        message = target.summary_message(self, report or {})
+        report = report or {}
+        done = {str(e["id"]): report.get(str(e["id"]), {"status": "ok"}) for e in plan["images"]}
+        applied.remember(self.dir, target.name, self.revision, plan["images"], done)
+        result = {"revision": self.revision, "status": "ok", "target": target.name, "images": report}
+        message = target.summary_message(self, report)
         if message:
             result["message"] = message
         atomic_write_json(self.path("result.json"), result)

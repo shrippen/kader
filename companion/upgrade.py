@@ -2,16 +2,18 @@
 
     1 -> 2   xmp und rawtherapee uebernehmen den Winkel. Aeltere Versionen liessen ihn weg, merkten ihn sich aber
              als geschrieben, und entwickelten RAWs mit dem Winkel, der im RawTherapee-Profil stand.
+             Crops fuer darktable standen in einem Format, das darktable bis 5.2 falsch liest.
+             Gemerkt wurde nur das letzte "Fertig", nicht je Ziel.
 """
 import os
 
-from . import pp3
+from . import applied, pp3
 from .converters import RAWTHERAPEE
 from .export import is_raw
-from .files import atomic_write_json, read_json
 from .session import REOPENABLE, STATE_VERSION
 
 LEFT_ANGLE_OUT = ("xmp", "rawtherapee")
+WROTE_WRONG = (*LEFT_ANGLE_OUT, "darktable", "darktable_xmp")
 IDENTITY = {"id", "path", "filename", "film", "fingerprint"}         # was von einem Bild bleibt
 
 
@@ -19,21 +21,24 @@ def upgrade(session):
     """Aufrufer haelt die Sitzungssperre."""
     if session.state.get("v", 1) >= STATE_VERSION:
         return
-    _forget_angles(session)
+    _write_again(session)
     if session.converter_name == RAWTHERAPEE:
         _detect_again(session)
     session.state["v"] = STATE_VERSION
     session.save()
 
 
-def _forget_angles(session):
-    """Der gemerkte Winkel steht in keinem Sidecar: das naechste "Fertig" schreibt ihn."""
-    applied = read_json(session.path("applied.json"), {}) or {}
-    if applied.get("target") not in LEFT_ANGLE_OUT:
+def _write_again(session):
+    """Das naechste "Fertig" schreibt alle Bilder neu, wo die Datei falsch ist oder sein kann."""
+    record = applied.load(session.dir)
+    if not record["images"]:
         return
-    for entry in applied.get("images", {}).values():
-        entry["angle"] = None
-    atomic_write_json(session.path("applied.json"), applied)
+    for name in WROTE_WRONG:
+        angle = {"angle": None} if name in LEFT_ANGLE_OUT else {}       # dort steht hoechstens der Winkel des Nutzers
+        record["targets"][name] = {iid: {**entry, **angle, "outdated": True} for iid, entry in record["images"].items()}
+    if session.target_name not in WROTE_WRONG:
+        record["targets"][session.target_name] = record["images"]
+    applied.save(session.dir, record)
 
 
 def _detect_again(session):

@@ -30,6 +30,8 @@
 - The start window offers to set up the darktable plug-in again. Since 0.4.0 the offer had not appeared.
 - Detecting straight from darktable measures the whole picture even when darktable already crops it. On Windows it
   finds darktable outside the search path as well.
+- Finishing with one target, changing something, finishing with another and going back to the first one now updates the
+  files of the first target. Before, Kader called them unchanged and left the old crop in them.
 - In the English web UI, errors and the notes after “Finish” appear in English instead of German.
 - The darktable plug-in crops correctly in darktable up to 5.2 as well. It wrote a version of the crop settings only
   darktable 5.4 and later understand: 4.6 left the crop out, 5.2 cut the picture down to a few pixels. If you use one
@@ -64,6 +66,8 @@
 - Das Startfenster bietet wieder an, das darktable-Plugin einzurichten. Seit 0.4.0 erschien das Angebot nicht mehr.
 - Die Erkennung direkt aus darktable misst das ganze Bild, auch wenn darktable es schon zuschneidet. Unter Windows
   findet sie darktable auch außerhalb des Suchpfads.
+- Mit einem Ziel fertig, etwas geändert, mit einem anderen fertig und zurück zum ersten: Dessen Dateien werden jetzt
+  erneuert. Bisher nannte Kader sie unverändert und ließ den alten Crop darin stehen.
 - In der englischen Web-Oberfläche erscheinen Fehler und die Hinweise nach „Fertig“ auf Englisch statt auf Deutsch.
 - Das darktable-Plugin schneidet auch in darktable bis 5.2 richtig zu. Es schrieb die Zuschnitt-Einstellungen in einer
   Fassung, die erst darktable ab 5.4 versteht: 4.6 ließ den Zuschnitt weg, 5.2 schnitt auf wenige Pixel zu. Wer eine
