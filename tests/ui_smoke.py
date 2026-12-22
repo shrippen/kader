@@ -163,7 +163,7 @@ def check_keys_and_drag(ui):
     red0 = count(pg, "red")
     pg.keyboard.press("3")
     pg.wait_for_function(f"document.querySelector('#bands .tile[data-id=\"{first_id}\"]').closest('.band').dataset.label==='red'")
-    assert count(pg, "red") == red0 + 1 or red0 + 1 >= 1
+    assert count(pg, "red") == red0 + 1
     # Undo
     pg.keyboard.press("z")
     pg.wait_for_function(f"document.querySelector('#bands .tile[data-id=\"{first_id}\"]').closest('.band').dataset.label!=='red' || {red0}>0")
