@@ -760,7 +760,7 @@ class ProgramsTest(unittest.TestCase):
 class CliTest(Tmp):
     def run_main(self, argv):
         buf = io.StringIO()
-        with contextlib.redirect_stdout(buf):
+        with contextlib.redirect_stdout(buf), unittest.mock.patch.dict(os.environ, KADER_LANG="de"):
             code = main(argv)
         return code, buf.getvalue()
 
@@ -874,7 +874,7 @@ class CliTest(Tmp):
                 contextlib.redirect_stderr(err):
             code, _ = self.run_main(["open", self.tmp, "--root", os.path.join(self.tmp, "root")])
         self.assertEqual(code, 1)
-        self.assertIn("nicht verfuegbar", err.getvalue())
+        self.assertIn("Kein RAW-Konverter", err.getvalue())
 
     def test_open_with_explicit_unavailable_converter_fails_before_starting(self):
         """--converter rawtherapee, aber rawtherapee-cli fehlt: soll sofort scheitern, nicht erst
@@ -889,7 +889,7 @@ class CliTest(Tmp):
                                      "--root", os.path.join(self.tmp, "root")])
         self.assertEqual(code, 1)
         self.assertIn("rawtherapee", err.getvalue())
-        self.assertIn("nicht verfuegbar", err.getvalue())
+        self.assertIn("Kein RAW-Konverter", err.getvalue())
 
     def test_second_open_on_same_session_does_not_start_a_second_server(self):
         """Zwei Prozesse auf demselben Sitzungsordner: der zweite bedient nicht mit, sondern

@@ -2,6 +2,7 @@
 
 Ausfuehren:  .venv/bin/python -m unittest tests.test_languages -v
 """
+import contextlib
 import glob
 import io
 import os
@@ -15,7 +16,7 @@ import unittest.mock
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from companion import dtplugin, launcher, messages, tui, window   # noqa: E402
+from companion import converters, dtplugin, launcher, messages, tui, window   # noqa: E402
 from companion.server import make_server                          # noqa: E402
 from tests.test_tui import make_session, needs_rich               # noqa: E402
 
@@ -106,6 +107,10 @@ class WindowTextTest(unittest.TestCase):
 
 
 class DialogTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+
     def test_plugin_error_follows_the_language(self):
         shown = []
         for lang, want in (("de", "Das Plugin wurde nicht installiert"), ("en", "The plug-in was not installed")):
@@ -124,6 +129,43 @@ class DialogTest(unittest.TestCase):
                 unittest.mock.patch("companion.__main__.main", return_value=3):
             launcher.main([ROOT])
         self.assertEqual(shown, ["Kader ended with code 3."])
+
+    def failed_start(self, *patches):
+        """Doppelklick-Weg auf englischem System; liefert, was der Fehlerdialog zeigt."""
+        shown = []
+        patches += (env(KADER_LANG="en"),
+                    unittest.mock.patch.object(launcher, "_error", shown.append),
+                    unittest.mock.patch.object(launcher, "_refresh_plugin"),
+                    unittest.mock.patch("companion.window.unavailable_reason", return_value=None),
+                    unittest.mock.patch("companion.session.DEFAULT_ROOT", self.folder("root")))
+        with contextlib.ExitStack() as stack:
+            for patch in patches:
+                stack.enter_context(patch)
+            launcher.main([self.folder("roll")])
+        return shown
+
+    def folder(self, name):
+        path = os.path.join(self.tmp, name)
+        os.makedirs(path, exist_ok=True)
+        return path
+
+    def test_dialog_folder_without_pictures(self):
+        self.assertEqual(self.failed_start(), [f"Error: No pictures in {self.folder('roll')}"])
+
+    def test_dialog_without_raw_converter(self):
+        with open(os.path.join(self.folder("roll"), "a.nef"), "wb"):
+            pass
+        none = unittest.mock.patch("companion.converters.available", return_value=dict.fromkeys(converters.NAMES, False))
+        shown = self.failed_start(none)
+        self.assertRegex(shown[0], "^Error: No RAW converter .*pip install rawpy")
+
+    def test_dialog_server_cannot_listen(self):
+        from PIL import Image
+        Image.new("RGB", (60, 40)).save(os.path.join(self.folder("roll"), "a.jpg"))
+        busy = unittest.mock.patch("companion.__main__.make_server", side_effect=OSError("in use"))
+        lock = unittest.mock.patch("companion.__main__.acquire_lock", return_value=object())
+        shown = self.failed_start(busy, lock)
+        self.assertEqual(shown, ["Error: The server cannot listen on 127.0.0.1:auto: in use"])
 
 
 class Fronts(unittest.TestCase):
@@ -183,7 +225,7 @@ class WindowTest(Fronts):
 
 class ColourTest(unittest.TestCase):
     def test_dialogs_use_only_colours_that_exist(self):
-        """Ein fehlender Name bricht den Dialog ab, und _offer_plugin verschluckt den Fehler: er erschien nie."""
+        """Ein fehlender Name bricht den Dialog ab, und _offer_plugin verschluckt den Fehler: seit 0.4.0 erschien er nicht."""
         used = set()
         for path in glob.glob(os.path.join(ROOT, "companion", "*.py")):
             with open(path, encoding="utf-8") as f:

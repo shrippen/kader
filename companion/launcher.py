@@ -41,18 +41,18 @@ def main(argv=None):
     if not folder:
         return 0
 
-    out = _Sink()
+    err = _Sink()               # nur Fehler: die uebrigen Zeilen der Kommandozeile sind deutsch
     try:
-        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+        with contextlib.redirect_stdout(_Sink()), contextlib.redirect_stderr(err):
             from . import __main__ as cli
             code = cli.main(["open", folder, "--window"])
     except SystemExit as exc:
         code = exc.code if isinstance(exc.code, int) else 1
     except Exception:           # noqa: BLE001
-        out.write(traceback.format_exc())
+        err.write(traceback.format_exc())
         code = 1
     if code:
-        _error(out.getvalue().strip() or say("win_exit_code", code))
+        _error(err.getvalue().strip() or say("win_exit_code", code))
     return code
 
 

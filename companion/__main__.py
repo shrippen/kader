@@ -44,6 +44,7 @@ from . import targets
 from . import tui
 from . import window
 from .export import is_raw
+from .messages import msg, say
 from .server import acquire_lock, make_server, serve
 from .sources import folder_job, standalone_job
 from .upgrade import upgrade
@@ -183,7 +184,7 @@ def _open(args):
     try:
         job = standalone_job(args.folder, films=args.films)
     except sess.SessionError as e:
-        print(f"Fehler: {e}", file=sys.stderr)
+        print(say("start_error", e.message), file=sys.stderr)
         return 1
     folder = job["folder"]
     paths = [i["path"] for i in job["images"]]
@@ -194,8 +195,7 @@ def _open(args):
         avail = converters.available()
         if not converter or not avail.get(converter):
             bad = converter or args.converter
-            print(f"Fehler: RAW-Konverter '{bad}' nicht verfuegbar. Moeglich: darktable-cli, "
-                  "rawtherapee-cli oder 'pip install rawpy'.", file=sys.stderr)
+            print(say("start_error", msg("start_no_converter", bad)), file=sys.stderr)
             return 1
     out = os.path.abspath(args.out or os.path.join(folder, targets.DEFAULT_OUT_DIR))
     job.update(target=target, converter=converter, out=out)
@@ -256,7 +256,7 @@ def _report_running(s, open_browser):
         if open_browser:
             webbrowser.open(url)
     else:
-        print("Sitzung wird bereits von einem anderen Prozess bedient.", file=sys.stderr)
+        print(say("start_busy"), file=sys.stderr)
     return 0
 
 
@@ -270,7 +270,7 @@ def _run(s, args, open_browser, watch_pid, use_tui=False, use_window=False, bind
         app = make_server(s, args.port, watch_pid=watch_pid,
                           idle_seconds=args.idle_minutes * 60, bind=bind)
     except OSError as e:                         # Adresse fremd, Port belegt, kein IPv6 ...
-        print(f"Fehler: Server kann nicht auf {bind}:{args.port or 'auto'} lauschen: {e}", file=sys.stderr)
+        print(say("start_error", msg("start_no_listen", f"{bind}:{args.port or 'auto'}", str(e))), file=sys.stderr)
         return 1
     if args.port and app.port != args.port:
         print(f"Hinweis: Port {args.port} belegt, nutze {app.port}.", file=sys.stderr)

@@ -13,7 +13,7 @@ import os
 import sys
 
 LANG_ENV = "KADER_LANG"
-LOCALE_VARS = ("LC_ALL", "LC_MESSAGES", "LANG")     # die erste gesetzte entscheidet, wie bei gettext
+LOCALE_VARS = ("LC_ALL", "LC_MESSAGES", "LANG")     # die erste gesetzte entscheidet
 WIN_GERMAN = 0x07                                    # primaere Sprache einer Windows-LANGID
 WIN_PRIMARY_MASK = 0x3FF
 
