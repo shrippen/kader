@@ -10,7 +10,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import test_companion as companion_tests                     # noqa: E402
-from companion import session as sess                         # noqa: E402
+from companion import files   # noqa: E402
 from companion.targets import darktable_xmp as sidecar       # noqa: E402
 
 
@@ -21,7 +21,7 @@ class SameStepsTest(unittest.TestCase):
 
     def assert_same_steps(self):
         self.s.finish()
-        plan = sess.read_json(self.s.path("plan.json"))
+        plan = files.read_json(self.s.path("plan.json"))
         styles = {st["id"]: st for st in self.run_lua("apply")["styles"]}
         blend = [str(sidecar.BLENDOP_VERSION), sidecar.BLENDOP_PARAMS]
 

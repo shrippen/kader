@@ -19,7 +19,7 @@ import webbrowser
 
 from . import kante_tokens
 from .messages import msg, say, show
-from .session import read_json
+from .files import read_json
 
 POLL_S = 0.25
 OPEN_MSG_S = 3.0

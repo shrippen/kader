@@ -24,6 +24,7 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
+from . import files
 from . import messages
 from . import session as sess
 from .detect import Analyzer, Busy
@@ -310,15 +311,15 @@ class Handler(BaseHTTPRequestHandler):
     def _body(self):
         n = int(self.headers.get("Content-Length") or 0)
         if n > MAX_BODY:
-            raise sess.SessionError("err_body_large", status=413)
+            raise messages.SessionError("err_body_large", status=413)
         if n == 0:
             return {}
         try:
             data = json.loads(self.rfile.read(n).decode("utf-8"))
         except ValueError:
-            raise sess.SessionError("err_bad_json")
+            raise messages.SessionError("err_bad_json")
         if not isinstance(data, dict):
-            raise sess.SessionError("err_json_object")
+            raise messages.SessionError("err_json_object")
         return data
 
     # -- Dispatch ----------------------------------------------------------------
@@ -358,7 +359,7 @@ class Handler(BaseHTTPRequestHandler):
             if path.startswith("/api/"):
                 return self._api(path[5:], query)
             return self._error(404, "err_not_found")
-        except sess.SessionError as e:
+        except messages.SessionError as e:
             return self._error(e.status, e.message["key"], *e.message["args"], **e.extra)
         except (BrokenPipeError, ConnectionResetError):
             return None
@@ -404,7 +405,7 @@ class Handler(BaseHTTPRequestHandler):
         if route == "log" and m == "GET":
             return self._send(200, {"lines": list(a.log)[-300:]})
         if route == "result" and m == "GET":
-            return self._send(200, sess.read_json(s.path("result.json"), {}) or {})
+            return self._send(200, files.read_json(s.path("result.json"), {}) or {})
         if route == "summary" and m == "GET":
             entries, warnings = s.build_plan()
             return self._send(200, {"summary": s.public_state()["summary"],
@@ -431,7 +432,7 @@ class Handler(BaseHTTPRequestHandler):
             b = self._body()
             patch = {k: b[k] for k in ("crop", "group", "decision", "straighten") if k in b}
             if not patch:
-                raise sess.SessionError("err_nothing_change")
+                raise messages.SessionError("err_nothing_change")
             s.patch_images(b.get("ids") or [], patch)
             return self._send(200, {"ok": True})
         if m == "POST":
@@ -566,9 +567,9 @@ def make_server(session, port=0, token=None, watch_pid=None, idle_seconds=IDLE_S
 
 
 def write_server_info(app):
-    sess.atomic_write_json(app.session.path("server.json"), {
+    files.atomic_write_json(app.session.path("server.json"), {
         "pid": os.getpid(), "port": app.port, "token": app.token,
-        "url": app.url, "started": sess.now_iso()})
+        "url": app.url, "started": files.now_iso()})
 
 
 def serve(app, start_analysis=True, tui=False, window=False):

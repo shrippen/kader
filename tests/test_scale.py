@@ -16,7 +16,7 @@ sys.path.insert(0, os.path.join(ROOT, "tests"))
 
 import kader as acn                # noqa: E402
 import film_scale as fs                         # noqa: E402
-from companion import session as sess           # noqa: E402
+from companion import messages   # noqa: E402
 from test_companion import make_session         # noqa: E402
 
 
@@ -174,7 +174,7 @@ class RollSizeTest(unittest.TestCase):
 
     def test_requires_reference_crop(self):
         self.s.image(101)["detected"] = None
-        with self.assertRaises(sess.SessionError):
+        with self.assertRaises(messages.SessionError):
             self.s.apply_roll_size(101)
 
 

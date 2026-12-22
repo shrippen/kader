@@ -12,7 +12,8 @@ import io
 import os
 
 from . import Target, OUTPUT_MARKER
-from ..session import atomic_write_json, crop_to_pixels, now_iso
+from ..crops import crop_to_pixels
+from ..files import atomic_write_json, now_iso
 
 JSON_NAME = "crops.json"
 CSV_NAME = "crops.csv"

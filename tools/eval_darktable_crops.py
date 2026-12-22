@@ -60,7 +60,7 @@ def reference_box(entry, size):
     crop = entry["crop"]
     rot = entry.get("rotation")
     if rot and abs(rot) > 1e-3:
-        from companion.session import crop_from_straight
+        from companion.straight import crop_from_straight
         crop = crop_from_straight(crop, (W, H), rot)
     l, t, r, b = crop
     return {"x": round(l * W), "y": round(t * H), "width": round((r - l) * W), "height": round((b - t) * H)}

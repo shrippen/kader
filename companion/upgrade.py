@@ -8,7 +8,8 @@ import os
 from . import pp3
 from .converters import RAWTHERAPEE
 from .export import is_raw
-from .session import REOPENABLE, STATE_VERSION, atomic_write_json, read_json
+from .files import atomic_write_json, read_json
+from .session import REOPENABLE, STATE_VERSION
 
 LEFT_ANGLE_OUT = ("xmp", "rawtherapee")
 IDENTITY = {"id", "path", "filename", "film", "fingerprint"}         # was von einem Bild bleibt

@@ -34,6 +34,7 @@ PROJECT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, PROJECT_DIR)
 
 import crop_rating                      # noqa: E402
+from companion import crops, files, straight   # noqa: E402
 from companion import session as sess   # noqa: E402
 from crop_rating import EDGE_TOL_PX, EDGE_TOL_REF as REF_EDGE, T_GREEN, T_YELLOW, group_of   # noqa: E402
 
@@ -52,7 +53,7 @@ def auto_group(state, det):
 def load_sessions(dirs):
     out = []
     for d in dirs:
-        state = sess.read_json(os.path.join(d, "state.json"))
+        state = files.read_json(os.path.join(d, "state.json"))
         if not state or "images" not in state:
             continue
         fb = []
@@ -99,8 +100,8 @@ def collect(sessions):
                "corrected": bool(img.get("manual")), "skip": img.get("decision") == "skip",
                "error": img.get("status") == "error"}
         if row["corrected"] and det and size:
-            d = sess.crop_to_pixels(det["crop"], *size)
-            m = sess.crop_to_pixels(_manual_crop(img, size), *size)
+            d = crops.crop_to_pixels(det["crop"], *size)
+            m = crops.crop_to_pixels(_manual_crop(img, size), *size)
             row.update({"dx": d["x"] - m["x"], "dy": d["y"] - m["y"],
                         "dw": d["width"] - m["width"], "dh": d["height"] - m["height"],
                         "manual_px": m})
@@ -115,7 +116,7 @@ def _manual_crop(img, size):
     """Korrektur im Originalrahmen, in dem auch die Erkennung liegt. Ein geradegestellt gesetzter
     Crop traegt seinen Winkel in ``deg``."""
     man = img["manual"]
-    return sess.crop_from_straight(man["crop"], size, man["deg"]) if man.get("deg") else man["crop"]
+    return straight.crop_from_straight(man["crop"], size, man["deg"]) if man.get("deg") else man["crop"]
 
 
 def _will_apply(state, img):

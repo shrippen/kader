@@ -20,7 +20,8 @@ through the Lua plug-in.
 | The detection's command line (today in `kader.py`) | A way in of its own: runs a batch, has its RAW files converted by `companion/export.py` first and speaks the plug-in's protocol (queue file, progress and result lines). |
 | `kader_wrapper.py` | Starts the detection's command line or the companion with the Python of the virtual environment; what the Lua plug-in calls. |
 | `kader.lua` | The darktable plug-in: starts detection or companion for the selected pictures and writes crop and rotation into darktable. |
-| `companion/session.py` | The state of one review: pictures, crops, decisions, colours. |
+| `companion/session.py`, `patches.py`, `view.py` | The state of one review (pictures, crops, decisions, colours); checking and applying one change of it; what the web interface sees of it. |
+| `companion/crops.py`, `files.py` | Crops as fractions and pixels; reading and safely writing the JSON files. |
 | `companion/straight.py` | The arithmetic between the original and the straightened picture. |
 | `companion/upgrade.py` | Adapts a session of an older version before the server opens it. |
 | `companion/skew.py` | From which angle a picture counts as skewed and is straightened by itself. |
@@ -94,8 +95,6 @@ through the Lua plug-in.
 
 - An older way of working lies beside the real one: batch script, film analysis, Tk
   interface, two analysis scripts, their result files (`AUDIT.md`, finding 2).
-- `companion/session.py` holds state, crop arithmetic and file helpers; the targets
-  import it and it imports them (`AUDIT.md`, finding 4).
 - `kader.py` holds nearly the whole detection in over 2300 lines; the companion calls its
   private helpers (`AUDIT.md`, finding 5).
 - The batch run with the plug-in's protocol stands inside `kader.py`, among the

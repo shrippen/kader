@@ -9,7 +9,8 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from companion import upgrade                               # noqa: E402
-from companion.session import STATE_VERSION, read_json      # noqa: E402
+from companion.files import read_json                       # noqa: E402
+from companion.session import STATE_VERSION                 # noqa: E402
 from test_straighten_targets import AngleCase, H, W         # noqa: E402
 
 

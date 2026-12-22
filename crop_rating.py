@@ -16,6 +16,7 @@ T_GREEN = 0.5            # gleiche Vorgaben wie die Einstellungen in kader.lua (
 T_YELLOW = 0.3
 FACTOR_GREEN = 0.7       # ein einzelner Faktor der Konfidenz: strenger als ihr Produkt
 FACTOR_YELLOW = 0.4
+GROUPS = ("green", "yellow", "red")
 
 
 def edge_tolerance(size):

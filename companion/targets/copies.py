@@ -12,7 +12,7 @@ from . import Target, file_action, skip_message
 from .manifest import ensure_out, write_manifest
 from .. import messages
 from ..export import is_raw
-from ..session import crop_to_pixels
+from ..crops import crop_to_pixels
 
 KEEP_EXT = (".jpg", ".jpeg", ".png", ".tif", ".tiff")
 JPEG_QUALITY = 95

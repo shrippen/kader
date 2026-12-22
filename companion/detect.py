@@ -21,9 +21,9 @@ if ROOT not in sys.path:
 
 from . import converters             # noqa: E402
 from . import export as exp          # noqa: E402
-from .messages import msg            # noqa: E402
-from .session import SessionError, crop_from_pixels, crop_to_straight   # noqa: E402
+from .messages import SessionError, msg   # noqa: E402
 from .skew import AUTO_MIN_DEG       # noqa: E402
+from .straight import crop_to_straight     # noqa: E402
 from .thumbs import image_size       # noqa: E402
 
 

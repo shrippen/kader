@@ -20,7 +20,7 @@ import os
 
 from ..export import is_raw
 from .. import pp3
-from ..messages import msg
+from ..messages import SessionError, msg
 
 DARKTABLE = "darktable"
 REVIEWS = "reviews"
@@ -86,7 +86,6 @@ def all_targets():
 def get(name):
     t = all_targets().get(name)
     if t is None:
-        from ..session import SessionError
         raise SessionError("err_unknown_target", str(name))
     return t
 

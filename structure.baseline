@@ -8,8 +8,6 @@ batch_test.py	main	ccn=40 length=142
 companion/__main__.py	_open	ccn=23
 companion/dtconfig.py	imported	nesting=5
 companion/server.py	_api	ccn=53 length=100
-companion/session.py	-	lines=983
-companion/session.py	patch_images	ccn=30 nesting=5
 companion/sources.py	folder_job	ccn=33
 companion/static/app.js	onAction	ccn=16
 companion/static/app.js	renderNotice	ccn=25

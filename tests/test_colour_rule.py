@@ -91,7 +91,7 @@ class PluginTest(unittest.TestCase):
 
         labels = self.run_lua("detect", script=os.path.join(plugin, "kader.lua"), HARNESS_SELECT="1")["labels"]
 
-        self.assertEqual([[c for c in sess.GROUPS if label[c]] for label in labels[:2]], [["yellow"], ["green"]])
+        self.assertEqual([[c for c in crop_rating.GROUPS if label[c]] for label in labels[:2]], [["yellow"], ["green"]])
 
 
 if __name__ == "__main__":

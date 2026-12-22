@@ -17,6 +17,7 @@ sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 
 import crop_rating as rating                    # noqa: E402
+from companion import messages   # noqa: E402
 from companion import session as sess           # noqa: E402
 from companion.sources import folder_job       # noqa: E402
 
@@ -249,7 +250,7 @@ class FolderReferenceTest(unittest.TestCase):
                 open(os.path.join(root, film, n), "wb").write(b"x")
         job = folder_job(root, films=["33", "34"])
         self.assertEqual({i["film"] for i in job["images"]}, {"Film 33", "Film 34"})
-        with self.assertRaises(sess.SessionError):
+        with self.assertRaises(messages.SessionError):
             folder_job(root, films=["99"])
         # zwei Referenzdateien: die erste gewinnt, die zweite ergaenzt
         a, b = os.path.join(self.tmp, "a.json"), os.path.join(self.tmp, "b.json")

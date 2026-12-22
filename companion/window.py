@@ -11,7 +11,7 @@ import webbrowser
 
 from . import kante_tokens, programs
 from .messages import msg, say, show
-from .session import read_json
+from .files import read_json
 
 POLL_MS = 500
 MAX_CELLS = 60                 # mehr Bilder: ein Feld steht fuer mehrere

@@ -20,7 +20,7 @@ from . import Target, skip_message
 from .. import pp3
 from ..export import is_raw
 from ..messages import msg
-from ..session import crop_to_pixels
+from ..crops import crop_to_pixels
 from ..straight import crop_same_size
 
 COLOR_LABELS = {"red": 1, "yellow": 2, "green": 3}

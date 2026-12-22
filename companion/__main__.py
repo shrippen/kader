@@ -39,12 +39,13 @@ import sys
 import webbrowser
 
 from . import converters
+from . import files
 from . import session as sess
 from . import targets
 from . import tui
 from . import window
 from .export import is_raw
-from .messages import msg, say
+from .messages import SessionError, msg, say
 from .server import acquire_lock, make_server, serve
 from .sources import folder_job, standalone_job
 from .upgrade import upgrade
@@ -152,7 +153,7 @@ def _server_args(p):
 def _serve(args):
     if args.latest_folder:
         folders = [d for d in sess.list_sessions(args.root)
-                   if (sess.read_json(os.path.join(d, "state.json"), {}) or {}).get("mode") == "folder"]
+                   if (files.read_json(os.path.join(d, "state.json"), {}) or {}).get("mode") == "folder"]
         if not folders:
             print("keine Ordner-Sitzung gefunden; erst ohne --latest-folder starten", file=sys.stderr)
             return 1
@@ -183,7 +184,7 @@ def _open(args):
             return 1
     try:
         job = standalone_job(args.folder, films=args.films)
-    except sess.SessionError as e:
+    except SessionError as e:
         print(say("start_error", e.message), file=sys.stderr)
         return 1
     folder = job["folder"]
@@ -235,7 +236,7 @@ def _find_standalone(root, folder, target, items):
     Sitzungssperre (``Session.add_images``). Rueckgabe: Session oder None."""
     have = {i["path"] for i in items}
     for d in reversed(sess.list_sessions(root)):
-        st = sess.read_json(os.path.join(d, "state.json"), {}) or {}
+        st = files.read_json(os.path.join(d, "state.json"), {}) or {}
         if st.get("mode") != targets.MODE_STANDALONE or st.get("target") != target:
             continue
         if (st.get("source") or {}).get("folder") != folder:
@@ -249,7 +250,7 @@ def _find_standalone(root, folder, target, items):
 
 def _report_running(s, open_browser):
     """Ein anderer Prozess bedient die Sitzung schon: dessen URL nennen statt mitzubedienen."""
-    info = sess.read_json(os.path.join(s.dir, "server.json"))
+    info = files.read_json(os.path.join(s.dir, "server.json"))
     url = info and info.get("url")
     if url:
         print(f"Sitzung wird bereits bedient: {url}", flush=True)
@@ -301,7 +302,7 @@ def _check(folder):
         return 0
     try:
         job = standalone_job(folder)
-    except sess.SessionError as e:
+    except SessionError as e:
         print(f"Fehler: {e}", file=sys.stderr)
         return 1
     paths = [i["path"] for i in job["images"]]

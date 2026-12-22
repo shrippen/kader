@@ -19,7 +19,7 @@ import urllib.request
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from companion import session as sess                             # noqa: E402
+from companion import files, messages   # noqa: E402
 from companion.server import make_server                          # noqa: E402
 from tests.test_tui import make_session                           # noqa: E402
 
@@ -132,7 +132,7 @@ class TextTest(unittest.TestCase):
         self.assertEqual(messages.text(None, "en"), "")
 
     def test_error_is_german_as_string(self):
-        e = sess.SessionError("err_locked_state", status=409, phase="locked")
+        e = messages.SessionError("err_locked_state", status=409, phase="locked")
         self.assertEqual((str(e), e.status, e.extra), ("Sitzung ist gesperrt", 409, {"phase": "locked"}))
 
 
@@ -146,14 +146,14 @@ class SessionTest(unittest.TestCase):
         self.s.finish()
         self.s.reopen()
         self.s.finish()
-        res = sess.read_json(self.s.path("result.json"))
+        res = files.read_json(self.s.path("result.json"))
         self.assertEqual(res["images"]["1"]["message"], {"key": "note_unchanged", "args": []})
 
     def test_failed_apply_carries_a_key(self):
-        err = sess.SessionError("err_no_export")
+        err = messages.SessionError("err_no_export")
         with unittest.mock.patch("companion.targets.copies.CopiesTarget.apply", side_effect=err):
             self.s.finish()
-        self.assertEqual(sess.read_json(self.s.path("result.json"))["message"]["key"], "err_no_export")
+        self.assertEqual(files.read_json(self.s.path("result.json"))["message"]["key"], "err_no_export")
 
     def test_old_session_with_strings_is_shown_unchanged(self):
         self.s.state["images"]["1"].update(status="error", error="kein Rahmen erkannt",

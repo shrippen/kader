@@ -83,6 +83,15 @@ class MessageError(Exception):
         super().__init__(text(self.message, "de"))
 
 
+class SessionError(MessageError):
+    """Fachlicher Fehler mit HTTP-Status (409 gesperrt, 400 ungueltig, 404)."""
+
+    def __init__(self, key, *args, status=400, **extra):
+        super().__init__(key, *args)
+        self.status = status
+        self.extra = extra
+
+
 def of(exc):
     """Meldung eines Fehlers; Fremdfehler (OSError, ...) als ihr eigener Text."""
     return exc.message if isinstance(exc, MessageError) else str(exc)
