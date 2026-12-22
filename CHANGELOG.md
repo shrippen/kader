@@ -8,7 +8,8 @@
 
 - The targets `xmp` (Lightroom, Camera Raw) and `rawtherapee` carry the straightening angle over. Until now only the
   crop arrived, and a tilted frame stayed tilted. Checked with RawTherapee 5.10 and with darktable's Lightroom import;
-  not with Lightroom itself. An angle already set in a RawTherapee profile is replaced.
+  not with Lightroom itself. An angle already set in a RawTherapee profile is replaced. In a session from an older version, press
+  “Finish” again to add the angle.
 
 #### Fixed
 
@@ -25,7 +26,8 @@
 
 - Die Ziele `xmp` (Lightroom, Camera Raw) und `rawtherapee` übernehmen den Winkel zum Geradestellen. Bisher kam nur der
   Crop an, ein schiefer Rahmen blieb schief. Geprüft mit RawTherapee 5.10 und mit darktables Lightroom-Import, nicht mit
-  Lightroom selbst. Ein Winkel, der schon im RawTherapee-Profil steht, wird ersetzt.
+  Lightroom selbst. Ein Winkel, der schon im RawTherapee-Profil steht, wird ersetzt. In einer Sitzung aus einer
+  älteren Version trägt ein erneutes „Fertig“ den Winkel nach.
 
 #### Behoben
 

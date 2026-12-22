@@ -240,7 +240,7 @@ function skewHtml(img) {
     <span>${T('skew_sure')} <b>${sk.conf.toFixed(2)}</b>${sk.unsure ? ' · ' + T('skew_unsure') : ''}</span></div>
     <p class="field-hint">${esc(sides)}</p>`;
   let ctl;
-  // Texte je Modus: darktable dreht selbst, Kalibrierung speichert den Winkel, eigenstaendig je nach Ziel
+  // Texte je Modus: darktable dreht selbst, Kalibrierung speichert den Winkel, eigenstaendig schreibt ihn das Ziel
   const sfx = { darktable: '', folder: '_folder', standalone: '_std' }[store.s.mode] ?? '';
   const onKey = { darktable: 'skew_on', folder: 'skew_on_folder', standalone: 'skew_on_std' }[store.s.mode] || 'skew_on';
   const target = sfx === '' ? 'skew_on_h' : `skew_on${sfx}_h`;

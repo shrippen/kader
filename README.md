@@ -183,9 +183,8 @@ kader ~/Scans/2026-09            # = kader open ~/Scans/2026-09
 2. RAWs werden mit einem **RAW-Konverter** in voller Auflösung entwickelt, ohne einen vorhandenen Crop; dann läuft die
    Erkennung und die Web-UI öffnet sich im Browser.
 3. Oben in der Web-UI wählst du das **Ziel** – wofür „Fertig“ den Crop schreibt (siehe [Ziele](#ziele)). Ein
-   Vorschlag ist schon markiert; jede Option erklärt ausführlich, was sie tut, ob sie Schräglage geradestellen kann und
-   ob es in dieser Sitzung Bilder gibt, für die sie nichts schreibt (z. B. JPEGs bei `xmp`). Das Ziel lässt sich
-   jederzeit vor „Fertig“ wechseln, danach über „Zurück zur Prüfung“ erneut.
+   Vorschlag ist schon markiert; jede Option erklärt ausführlich, was sie tut und ob es in dieser Sitzung
+   Bilder gibt, für die sie nichts schreibt (z. B. JPEGs bei `xmp`). Das Ziel lässt sich jederzeit vor „Fertig“ wechseln, danach über „Zurück zur Prüfung“ erneut.
 4. Prüfen und korrigieren wie gewohnt (siehe [Web-UI](#web-ui)).
 5. **Fertig**: die Ansicht wird gesperrt und der Plan **sofort** auf das gewählte Ziel angewendet. Das Ergebnis (OK /
    übersprungen / Fehler, Hinweise je Bild) steht oben in der Web-UI.
@@ -248,10 +247,12 @@ Grenzen der Ziele (ehrlicher Stand):
 - **`xmp`**: nur für proprietäre RAWs (Lightroom liest für JPEG/TIFF/DNG keine Sidecars; diese Bilder werden
   übersprungen). Die Crop-Werte werden in die Sensorlage der RAW-Datei umgerechnet (Orientierung aus dem RAW-Kopf bzw.
   über rawpy). Crop und Winkel sind mit darktables Lightroom-Import geprüft (4.6), **nicht mit Lightroom selbst**.
-  Lightroom übernimmt geänderte Sidecars erst mit „Metadaten aus Datei lesen“.
+  Lightroom übernimmt geänderte Sidecars erst mit „Metadaten aus Datei lesen“. Ragt eine Ecke des gedrehten Crops über
+  das Foto hinaus, rückt sie an den Rand, der Crop wird dort kleiner.
 - **`rawtherapee`**: Crop in Pixeln des analysierten Rahmens. Mit `--converter rawtherapee` ist das RawTherapees eigener
   Rahmen; mit einem anderen Konverter kann er um einige Pixel abweichen (Hinweis im Ergebnis). Ein
-  Winkel, der schon im Profil steht, wird ersetzt: gemessen wird am ungedrehten Bild. Ein neu
+  Winkel, der schon im Profil steht, wird ersetzt: gemessen wird am ungedrehten Bild. „Automatisch füllen“ wird
+  ausgeschaltet, es würde das Bild gegenüber dem Crop vergrößern. Ein neu
   angelegtes `.pp3` enthält nur Crop, Drehung und Label – RawTherapee nimmt für den Rest seine eingebauten Standards, nicht dein
   Standardprofil. Besser: Bilder vorher einmal in RawTherapee öffnen. Geprüft mit `rawtherapee-cli` 5.10.
 - **`darktable_xmp`**: dieselben History-Schritte wie das Plugin (gegen darktable 4.6, 5.2 und 5.6 per `darktable-cli` geprüft).
@@ -399,8 +400,7 @@ per Knopf **Tilt anwenden** (Taste T) **geradestellen**; der Winkel ist änderba
 niedriger Sicherheit bitte per Auge prüfen.
 
 Wer dreht: **darktable** mit dem Modul „Drehen und Perspektive“, **`copies`** beim Schneiden, **`json`** schreibt den Winkel
-in die Datei. **`xmp`** und **`rawtherapee`** können nicht drehen; der Editor weist darauf hin, und der Crop wird ohne
-Drehung im Originalrahmen übertragen.
+in die Datei, **`xmp`** und **`rawtherapee`** schreiben ihn in den Sidecar (`crs:CropAngle`, `[Rotation] Degree`).
 
 ## Kalibrierung und Ground Truth
 

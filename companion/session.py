@@ -36,6 +36,7 @@ DEFAULT_ROOT = os.environ.get("KADER_CACHE") or os.path.join(
     os.path.expanduser("~"), ".cache", "kader")
 CACHE_DAYS = 14
 
+STATE_VERSION = 2          # Aufbau von state.json; aeltere Sitzungen passt upgrade.py an
 PHASES = ("analyzing", "reviewing", "locked", "applied", "apply_failed")
 EDITABLE = ("analyzing", "reviewing")
 REOPENABLE = ("locked", "applied", "apply_failed")
@@ -187,11 +188,10 @@ class Session:
             iid = str(item.get("id", i + 1))
             images[iid] = _image_entry(item, iid)
         state = {
-            "v": 1, "session": sid, "mode": mode, "phase": "analyzing",
+            "v": STATE_VERSION, "session": sid, "mode": mode, "phase": "analyzing",
             "target": target, "converter": job.get("converter"), "out": job.get("out"),
             "revision": 1, "created": now_iso(), "settings": settings,
-            "source": {k: job[k] for k in ("folder", "results", "reviews")
-                       if k in job},
+            "source": {k: job[k] for k in ("folder", "results", "reviews") if k in job},
             "images": images, "film_aspects": {},
         }
         atomic_write_json(os.path.join(directory, "job.json"), job)
@@ -766,7 +766,7 @@ class Session:
 
     def set_export(self, iid, rel_path):
         with self.lock:
-            self.image(iid)["export"] = rel_path
+            self.image(iid).update(export=rel_path, export_deg=0.0)      # neu exportiert: ungedreht (upgrade.py)
 
     def mark_analysis_done(self):
         with self.lock:

@@ -46,6 +46,7 @@ from . import window
 from .export import is_raw
 from .server import acquire_lock, make_server, serve
 from .sources import folder_job, standalone_job
+from .upgrade import upgrade
 
 COMMANDS = ("open", "check", "serve", "cleanup", "darktable-plugin")
 
@@ -263,6 +264,7 @@ def _run(s, args, open_browser, watch_pid, use_tui=False, use_window=False, bind
     lock = lock or acquire_lock(s.dir)           # gehalten, solange dieser Prozess laeuft
     if lock is None:
         return _report_running(s, open_browser)
+    upgrade(s)
     sess.cleanup_old(args.root)                  # 14-Tage-Regel, nebenbei
     try:
         app = make_server(s, args.port, watch_pid=watch_pid,

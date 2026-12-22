@@ -22,6 +22,7 @@ through the Lua plug-in.
 | `kader.lua` | The darktable plug-in: starts detection or companion for the selected pictures and writes crop and rotation into darktable. |
 | `companion/session.py` | The state of one review: pictures, crops, decisions, colours. |
 | `companion/straight.py` | The arithmetic between the original and the straightened picture. |
+| `companion/upgrade.py` | Adapts a session of an older version before the server opens it. |
 | `companion/skew.py` | From which angle a picture counts as skewed and is straightened by itself. |
 | `companion/detect.py`, `rawdetect.py` | Running the detection for a session in the background; the density image from a RAW file the detection measures on. |
 | `companion/programs.py`, `export.py`, `converters.py`, `pp3.py` | The outside programs: finding them; turning RAW files into JPEG with darktable-cli, RawTherapee or rawpy. |

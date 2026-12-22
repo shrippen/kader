@@ -100,7 +100,7 @@ function renderNotice() {
     const res = store.result || {};
     const imgs = Object.values(res.images || {});
     const cnt = (k) => imgs.filter((i) => i.status === k).length;
-    // Fehler zuerst, dann Hinweise (etwa "Winkel nicht uebertragen")
+    // Fehler zuerst, dann Hinweise (etwa "Crop entfernt")
     const msgs = Object.entries(res.images || {}).filter(([, v]) => v.message && (v.status === 'error' || standalone()))
       .sort(([, a], [, b]) => (b.status === 'error') - (a.status === 'error'));
     const ok = s.phase === 'applied';
