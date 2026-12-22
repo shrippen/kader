@@ -28,7 +28,7 @@ darktable und Kalibrierung:
   python -m companion serve --job job.json       neue Sitzung aus einem Job (Lua)
   python -m companion serve --session DIR        bestehende Sitzung fortsetzen
   python -m companion serve --folder Testphotos  Kalibrierung (reviews.json)
-                            [--results review_data/results.json]
+                            [--results ergebnisse.json]
                             [--reviews review_data/reviews.json]
   python -m companion cleanup [--days 14]        alte Sitzungen loeschen
 """

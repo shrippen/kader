@@ -61,7 +61,7 @@ def _film_matches(film, wanted):
 
 
 def folder_job(folder, results=None, reviews=None, settings=None, films=None):
-    """Baut einen Job aus einem Bilderordner. ``results`` (review_data/results.json)
+    """Baut einen Job aus einem Bilderordner. ``results`` (JSON-Liste)
     liefert vorhandene Erkennungen, ``reviews`` (review_data/reviews.json) die
     manuellen Referenz-Crops und Problemmarkierungen."""
     folder = os.path.abspath(folder)
