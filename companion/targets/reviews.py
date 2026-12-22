@@ -8,7 +8,6 @@ from ..session import crop_to_pixels, read_json, straight_size
 
 class ReviewsTarget(Target):
     name = REVIEWS
-    straightens = True      # Referenz im Originalrahmen plus Winkel
     calibration = True
 
     def apply(self, session, plan):

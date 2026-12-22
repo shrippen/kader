@@ -26,7 +26,6 @@ COORDINATES = ("crop: normalized [left, top, right, bottom]; if angle is set, re
 
 class ManifestTarget(Target):
     name = "json"
-    straightens = True      # Winkel steht in der Datei; der Verbraucher entscheidet
     writes_out = True
 
     def apply(self, session, plan):

@@ -1,13 +1,19 @@
 """Adobe-XMP-Sidecar (Lightroom Classic, Camera Raw, Bridge): ``<name>.xmp`` neben dem RAW.
 
-Geschrieben werden ``crs:HasCrop``, ``crs:CropLeft/Top/Right/Bottom`` (normiert), ``crs:CropAngle=0``
+Geschrieben werden ``crs:HasCrop``, ``crs:CropLeft/Top/Right/Bottom`` (normiert), ``crs:CropAngle``
 und das Farblabel ``xmp:Label`` (Red/Yellow/Green). Vorhandene Sidecars werden ergaenzt, alles
 andere darin bleibt stehen.
 
 Grenzen (siehe README):
 - Die Crop-Werte liegen laut Annahme in der Sensorlage (vor der EXIF-Drehung); die Orientierung
   wird aus der RAW-Datei gelesen. Gegen Lightroom nicht geprueft.
-- Kein Geradestellen: der Crop wird achsparallel im Originalrahmen uebertragen.
+- Winkel: ``CropAngle`` = gemessene Schraeglage (+ = Inhalt im Uhrzeigersinn verdreht). Links/Oben und
+  Rechts/Unten sind dann zwei gegenueberliegende Ecken des gedrehten Crops, gemessen im ungedrehten Bild:
+
+      CropLeft/CropTop  *----___
+                       /        ----*      So liest es darktables Lightroom-Import
+                      *----___     /       (src/develop/lightroom.c, 5.6.1); mit darktable 4.6.1
+                              ----*  CropRight/CropBottom      geprueft, gegen Lightroom selbst nicht.
 - Lightroom liest Sidecars nur fuer proprietaere RAWs, nicht fuer JPEG/TIFF/DNG (die tragen
   XMP in der Datei); solche Bilder werden uebersprungen. Lightroom uebernimmt geaenderte
   Sidecars erst mit "Metadaten aus Datei lesen".
@@ -18,7 +24,8 @@ import xml.etree.ElementTree as ET
 
 from . import Target, skip_message
 from ..export import is_raw
-from ..orientation import crop_to_stored, raw_orientation
+from ..orientation import MIRRORED, SWAPPED, crop_to_stored, raw_orientation
+from ..straight import point_from_straight
 
 NS = {
     "x": "adobe:ns:meta/",
@@ -89,12 +96,7 @@ class XmpTarget(Target):
             orient = raw_orientation(path)
             if orient is None:
                 notes.append("Orientierung unbekannt, als normal angenommen")
-            l, t, r, b = crop_to_stored(session.orig_crop(img), orient)
-            values.update({("crs", "HasCrop"): "True", ("crs", "CropLeft"): _num(l),
-                           ("crs", "CropTop"): _num(t), ("crs", "CropRight"): _num(r),
-                           ("crs", "CropBottom"): _num(b), ("crs", "CropAngle"): "0"})
-            if e.get("angle"):
-                notes.append(f"Winkel {e['angle']:+.2f} Grad nicht uebertragen")
+            values.update(crop_values(e["crop"], e.get("angle"), img.get("export_size"), orient))
         elif e.get("was_applied"):
             values[("crs", "HasCrop")] = "False"
             notes.append("Crop entfernt")
@@ -105,6 +107,17 @@ class XmpTarget(Target):
             return {"status": "error", "message": f"{os.path.basename(side)}: {ex}"}
         status = "ok" if e["apply"] else "skipped"
         return {"status": status, **({"message": "; ".join(notes)} if notes else {})}
+
+
+def crop_values(crop, deg, size, orient):
+    """``crs``-Werte fuer einen Crop im geradegestellten Bild (Anzeigelage), siehe oben."""
+    l, t, r, b = crop_to_stored(crop, orient)
+    if deg and size:
+        stored = size[::-1] if orient in SWAPPED else size
+        deg = -deg if orient in MIRRORED else deg
+        (l, t), (r, b) = (point_from_straight(p, stored, deg) for p in ((l, t), (r, b)))
+    edges = {"CropLeft": l, "CropTop": t, "CropRight": r, "CropBottom": b, "CropAngle": deg or 0.0}
+    return {("crs", "HasCrop"): "True", **{("crs", name): _num(v) for name, v in edges.items()}}
 
 
 def _num(v):

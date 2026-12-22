@@ -403,11 +403,9 @@ class XmpTest(Tmp):
         self.assertIn('crs:HasCrop="True"', text)
         self.assertIn('crs:Exposure2012="+0.50"', text)
         self.assertIn('xmp:Label="Green"', text)
-        l, t, r, b = crop_to_stored(s.orig_crop(s.image(1)), 6)
-        self.assertIn(f'crs:CropLeft="{l:.6f}"', text)
-        self.assertIn(f'crs:CropBottom="{b:.6f}"', text)
+        self.assertIn('crs:CropAngle="2.000000"', text)
         res = sess.read_json(s.path("result.json"))["images"]
-        self.assertIn("Winkel", res["1"]["message"])
+        self.assertNotIn("message", res["1"])
         self.assertEqual(res["2"]["status"], "skipped")
         self.assertFalse(os.path.exists(os.path.join(self.tmp, "F", "b.xmp")))
 

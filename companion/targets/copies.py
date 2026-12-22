@@ -20,7 +20,6 @@ TAG_ORIENTATION = 0x0112
 
 class CopiesTarget(Target):
     name = "copies"
-    straightens = True
     writes_out = True
 
     def apply(self, session, plan):

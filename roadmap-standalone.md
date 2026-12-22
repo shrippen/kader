@@ -125,7 +125,8 @@ Projekt *heute schon* für Nutzer ohne darktable brauchbar.
       anstandslos gelesen und der Crop pixelgenau angewendet (662×896 wie im Plan). Kein Bug gefunden.
 - [x] **Lightroom / generisches XMP**: Ziel `xmp` schreibt `crs:HasCrop`/`crs:Crop*`/`xmp:Label` in `<Name>.xmp` und lässt
       vorhandene Werte, Präfixe und das xpacket stehen. Annahme: Adobe speichert den Crop in Sensorlage; die Orientierung
-      kommt aus dem RAW-Kopf (TIFF-basierte RAWs) oder über rawpy. **Nicht gegen Lightroom geprüft.** Kein Winkel.
+      kommt aus dem RAW-Kopf (TIFF-basierte RAWs) oder über rawpy. Winkel (`crs:CropAngle`) ebenso.
+      **Nicht gegen Lightroom geprüft**, nur gegen darktables Lightroom-Import.
 - [x] Zusätzlich (nicht in der ursprünglichen Liste): **RAW ohne externes Programm** über `rawpy` (LibRaw). Damit läuft
       das Werkzeug mit RAWs, ohne dass darktable oder RawTherapee installiert sind. Getestet mit einer erzeugten DNG.
 - [ ] **Capture One**: **zurückgestellt.** Eigenes Sidecar-Format (`.cos` in `CaptureOne/Settings*`), ohne Nutzer mit

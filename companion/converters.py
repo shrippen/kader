@@ -1,7 +1,7 @@
 """Eingabe-Adapter: RAW -> JPEG in voller Aufloesung, ohne vorhandenen Crop.
 
     RAW ──┬── darktable     darktable-cli + XMP-Historie (Crop aus)      export.py
-          ├── rawtherapee   rawtherapee-cli + .pp3-Profil (Crop aus)
+          ├── rawtherapee   rawtherapee-cli + .pp3-Profil (Crop und Drehung aus)
           └── rawpy         LibRaw ueber das Python-Paket rawpy
           │                 (kein externes Programm, keine Bearbeitung)
           ▼
@@ -122,17 +122,20 @@ def _has_darktable_xmp(raw):
 
 
 def _export_rawtherapee(cli, raw, out, work_dir):
-    """rawtherapee-cli mit dem Sidecar-Profil, dessen Crop ausgeschaltet ist (wie beim darktable-Export)."""
+    """rawtherapee-cli mit dem Sidecar-Profil, ohne dessen Crop und Drehung.
+    Beides setzt das Ziel neu (targets/rawtherapee.py), gemessen am ungedrehten Bild."""
     os.makedirs(os.path.dirname(out), exist_ok=True)
     side = pp3.sidecar_path(raw)
     if dt_export._up_to_date(out, [raw, side]):
         return out
 
-    # -d: Standardprofil des Nutzers als Basis, -p: Sidecar ohne Crop darueber
+    # -d: Standardprofil des Nutzers als Basis, -p: Sidecar ohne Crop und Drehung darueber
     cmd = [cli, "-o", out, f"-j{JPEG_QUALITY}", "-Y", "-d"]
     if os.path.isfile(side):
         with open(side, encoding="utf-8", errors="replace") as f:
-            stripped = pp3.set_values(f.read(), "Crop", {"Enabled": False})
+            stripped = f.read()
+        for section, values in {"Crop": {"Enabled": False}, **pp3.rotation(0.0)}.items():
+            stripped = pp3.set_values(stripped, section, values)
         prof = tempfile.NamedTemporaryFile("w", suffix=".pp3", dir=work_dir, delete=False, encoding="utf-8")
         with prof:
             prof.write(stripped)

@@ -8,7 +8,7 @@ batch_test.py	main	ccn=40 length=142
 companion/__main__.py	_open	ccn=23
 companion/dtconfig.py	imported	nesting=5
 companion/server.py	_api	ccn=53 length=100
-companion/session.py	-	lines=1035
+companion/session.py	-	lines=983
 companion/session.py	patch_images	ccn=30 nesting=5
 companion/sources.py	folder_job	ccn=33
 companion/static/app.js	onAction	ccn=16
@@ -17,7 +17,7 @@ companion/static/editor.js	dragCrop	ccn=24 nesting=6
 companion/static/editor.js	onClick	ccn=23 nesting=8
 companion/static/editor.js	onKey	ccn=26
 companion/static/editor.js	renderSide	ccn=19
-companion/static/editor.js	skewHtml	ccn=20
+companion/static/editor.js	skewHtml	ccn=18
 companion/static/gallery.js	onGlobalKey	ccn=26
 companion/static/gallery.js	updateTile	ccn=28
 companion/static/ui.js	guard	nesting=5
@@ -46,7 +46,7 @@ kader.py	refine_to_image_content	ccn=47 length=207 nesting=6
 kader.py	score_candidate	ccn=18 length=92
 review_gui.py	_build_ui	length=139
 tests/test_companion.py	-	lines=1147
-tests/test_standalone.py	-	lines=1050
+tests/test_standalone.py	-	lines=1048
 tests/ui_smoke.py	main	ccn=44 length=217
 tools/build_feedback_gt.py	build	ccn=16
 tools/calibrate.py	loo_compare	ccn=26

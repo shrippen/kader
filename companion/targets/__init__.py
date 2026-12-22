@@ -38,7 +38,6 @@ class Target:
     """Basis der Ausgabe-Adapter."""
     name = ""
     external = False        # angewendet von einem anderen Programm (liest plan.json)
-    straightens = False     # setzt einen Drehwinkel um; sonst wird im Originalrahmen ausgegeben
     calibration = False     # Referenz-Test in der UI
     writes_out = False      # nutzt den Ausgabeordner
     raw_only = False        # schreibt nur fuer RAW-Dateien (Adobe/RawTherapee-Sidecars)
@@ -56,7 +55,7 @@ class Target:
         return True, None
 
     def describe(self, session):
-        return {"name": self.name, "external": self.external, "straightens": self.straightens,
+        return {"name": self.name, "external": self.external,
                 "calibration": self.calibration, "raw_only": self.raw_only,
                 "out": session.out_dir if self.writes_out else None}
 
@@ -135,7 +134,7 @@ def options_for(session):
         incompatible = [r for ok, r in compat if not ok]
         out.append({
             "name": name, "recommended": name == recommended,
-            "straightens": t.straightens, "writes_out": t.writes_out,
+            "writes_out": t.writes_out,
             "out": session.out_dir if t.writes_out else None,
             "total": len(images), "incompatible": len(incompatible),
             "incompatible_reason": incompatible[0] if incompatible else None,

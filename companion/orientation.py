@@ -26,6 +26,10 @@ _TO_STORED = {
 }
 
 
+MIRRORED = (2, 4, 5, 7)     # hier dreht ein Winkel in der Sensorlage andersherum
+SWAPPED = (5, 6, 7, 8)      # hier sind Breite und Hoehe vertauscht
+
+
 def raw_orientation(path):
     """EXIF-Orientierung 1..8 oder None."""
     value = _tiff_orientation(path)

@@ -244,19 +244,17 @@ function skewHtml(img) {
   const sfx = { darktable: '', folder: '_folder', standalone: '_std' }[store.s.mode] ?? '';
   const onKey = { darktable: 'skew_on', folder: 'skew_on_folder', standalone: 'skew_on_std' }[store.s.mode] || 'skew_on';
   const target = sfx === '' ? 'skew_on_h' : `skew_on${sfx}_h`;
-  const noRotate = store.s.target && !store.s.target.straightens
-    ? `<p class="field-hint">${T('skew_no_target')}</p>` : '';
   if (img.straighten != null) {
     ctl = `<div class="callout callout-ok"><strong>${T(onKey)} ${fmtDeg(img.straighten)}</strong>
       <div class="row is-spaced">
         <label class="toolbar-label" for="ed-deg">${T('skew_angle')}</label>
         <input class="input deg-input" id="ed-deg" data-deg type="number" step="0.1" min="-10" max="10" value="${img.straighten}"${locked ? ' disabled' : ''}>
         <button type="button" class="btn btn-outline btn-sm" data-act="straighten-off"${locked ? ' disabled' : ''}>${T('skew_off')}</button></div>
-      <p class="field-hint">${T(target)}</p>${noRotate}
+      <p class="field-hint">${T(target)}</p>
       ${!img.manual_crop ? `<p class="field-hint">${T(sk.corrected ? 'skew_corrected' : 'skew_transformed')}</p>` : ''}</div>`;
   } else {
     ctl = `<button type="button" class="btn ${sk.noted ? 'btn-accent' : 'btn-outline'} btn-sm" data-act="straighten-on"${locked ? ' disabled' : ''}>${S(sfx === '' ? 'skew_do' : 'skew_do_std', fmtDeg(sk.deg))}</button>
-      <p class="field-hint">${T(sfx === '' ? 'skew_off_h' : `skew_off${sfx}_h`)}</p>${noRotate}`;
+      <p class="field-hint">${T(sfx === '' ? 'skew_off_h' : `skew_off${sfx}_h`)}</p>`;
   }
   return `<div><div class="h-label" role="heading" aria-level="3">${T('skew')}</div>${rows}${ctl}</div>`;
 }

@@ -65,6 +65,11 @@ def set_values(text, section, values):
     return "\n".join(out) + "\n"
 
 
+def rotation(deg):
+    """Abschnitte fuer eine Drehung um ``deg``, bei der das Bild nicht vergroessert wird."""
+    return {"Rotation": {"Degree": deg}, "Common Properties for Transformations": {"AutoFill": False}}
+
+
 def _fmt(v):
     if isinstance(v, bool):
         return "true" if v else "false"

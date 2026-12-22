@@ -1,12 +1,15 @@
 """RawTherapee: Crop und Farblabel im Profil ``<datei>.pp3`` neben dem Bild.
 
-Geschrieben werden ``[Crop] Enabled/X/Y/W/H`` (Pixel) und ``[General] ColorLabel``
+Geschrieben werden ``[Crop] Enabled/X/Y/W/H`` (Pixel), ``[Rotation] Degree`` und ``[General] ColorLabel``
 (1 rot, 2 gelb, 3 gruen). Vorhandene Profile werden ergaenzt, alles andere bleibt.
 
 Grenzen (siehe README):
 - Die Pixel beziehen sich auf den analysierten Rahmen. Mit dem Konverter ``rawtherapee`` ist das
   RawTherapees eigener Rahmen; mit einem anderen Konverter kann er um einige Pixel abweichen.
-- Kein Geradestellen: der Crop wird achsparallel im Originalrahmen uebertragen.
+- Winkel: ``Degree`` = gemessene Schraeglage (+ = Inhalt im Uhrzeigersinn verdreht); RawTherapee dreht um
+  die Mitte und behaelt die Bildgroesse, ``AutoFill`` wuerde vergroessern und ist deshalb aus. Geprueft mit
+  rawtherapee-cli 5.10. Ein eigener Winkel im Profil wird ersetzt: gemessen wird am ungedrehten Bild
+  (converters.py nimmt ihn beim Export heraus).
 - Ein neu angelegtes Profil enthaelt nur diese Werte; RawTherapee nimmt fuer den Rest seine
   eingebauten Standards, nicht dein Standardprofil. Besser: Bilder vorher einmal in
   RawTherapee oeffnen (legt das Profil an).
@@ -17,6 +20,7 @@ from . import Target, skip_message
 from .. import pp3
 from ..export import is_raw
 from ..session import crop_to_pixels
+from ..straight import crop_same_size
 
 COLOR_LABELS = {"red": 1, "yellow": 2, "green": 3}
 
@@ -41,19 +45,12 @@ class RawTherapeeTarget(Target):
 
         notes = []
         size = img.get("export_size")
-        crop_values = None
         if e["apply"]:
             if not size:
                 return {"status": "error", "message": "Bildgroesse unbekannt"}
-            px = crop_to_pixels(session.orig_crop(img), *size)
-            crop_values = {"Enabled": True, "X": px["x"], "Y": px["y"], "W": px["width"],
-                           "H": px["height"], "FixedRatio": False}
-            if e.get("angle"):
-                notes.append(f"Winkel {e['angle']:+.2f} Grad nicht uebertragen")
             if is_raw(img["path"]) and session.converter_name != "rawtherapee":
                 notes.append(f"Rahmen aus {session.converter_name}-Export")
         elif e.get("was_applied"):
-            crop_values = {"Enabled": False}
             notes.append("Crop entfernt")
 
         try:
@@ -61,9 +58,8 @@ class RawTherapeeTarget(Target):
             if os.path.exists(side):
                 with open(side, encoding="utf-8") as f:
                     text = f.read()
-            text = pp3.set_values(text, "General", {"ColorLabel": COLOR_LABELS[e["label"]]})
-            if crop_values:
-                text = pp3.set_values(text, "Crop", crop_values)
+            for section, values in _sections(e, size).items():
+                text = pp3.set_values(text, section, values)
             tmp = side + ".tmp"
             with open(tmp, "w", encoding="utf-8") as f:
                 f.write(text)
@@ -72,3 +68,19 @@ class RawTherapeeTarget(Target):
             return {"status": "error", "message": str(ex)}
         status = "ok" if e["apply"] else "skipped"
         return {"status": status, **({"message": "; ".join(notes)} if notes else {})}
+
+
+def _sections(e, size):
+    """Werte je Abschnitt des Profils fuer einen Planeintrag."""
+    out = {"General": {"ColorLabel": COLOR_LABELS[e["label"]]}}
+    if e["apply"]:
+        deg = e.get("angle") or 0.0
+        px = crop_to_pixels(crop_same_size(e["crop"], size, deg), *size)
+        out["Crop"] = {"Enabled": True, "X": px["x"], "Y": px["y"], "W": px["width"],
+                       "H": px["height"], "FixedRatio": False}
+        out.update(pp3.rotation(deg))
+    elif e.get("was_applied"):
+        out["Crop"] = {"Enabled": False}
+        if e.get("was_angle"):
+            out.update(pp3.rotation(0.0))
+    return out

@@ -5,4 +5,3 @@ from . import Target, DARKTABLE
 class DarktableTarget(Target):
     name = DARKTABLE
     external = True
-    straightens = True      # Modul "Drehen und Perspektive" (ashift)

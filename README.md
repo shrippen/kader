@@ -223,8 +223,8 @@ kader open ~/Scans --target xmp --films 33 34 --converter rawpy --out ~/Export -
 |------|----------|---------------|---------------------------|
 | `copies` | zugeschnittene Kopien `OUT/<Rolle>/<Name>` + `crops.json`/`crops.csv` | ja, beim Schneiden | nur JPEG/TIFF/PNG im Ordner |
 | `json` | `OUT/crops.json` und `OUT/crops.csv` (Crop normiert und in Pixeln, Winkel, Gruppe) | Winkel in der Datei | RAWs ohne bekannte Sidecars |
-| `xmp` | Adobe-Sidecar `<Name>.xmp`: `crs:HasCrop`, `crs:Crop*`, Farblabel `xmp:Label` | nein | eine Adobe-XMP (`crs:`) liegt neben einem RAW |
-| `rawtherapee` | Profil `<Datei>.pp3`: `[Crop]`, `[General] ColorLabel` | nein | ein `.pp3` liegt im Ordner |
+| `xmp` | Adobe-Sidecar `<Name>.xmp`: `crs:HasCrop`, `crs:Crop*`, Farblabel `xmp:Label` | ja, `crs:CropAngle` | eine Adobe-XMP (`crs:`) liegt neben einem RAW |
+| `rawtherapee` | Profil `<Datei>.pp3`: `[Crop]`, `[Rotation]`, `[General] ColorLabel` | ja, `[Rotation] Degree` | ein `.pp3` liegt im Ordner |
 | `darktable_xmp` | darktable-Sidecar `<Datei>.xmp`: History-Schritte `crop` (und `ashift`), Farblabel | ja, Modul „Drehen und Perspektive“ | eine darktable-XMP liegt im Ordner |
 | `darktable` | über das Lua-Plugin, siehe [Nutzung mit darktable](#nutzung-mit-darktable) | ja | – (nur aus darktable) |
 | `reviews` | Kalibrierung, siehe [Kalibrierung](#kalibrierung-und-ground-truth) | Winkel als Referenz | – |
@@ -234,8 +234,8 @@ gleichberechtigt mit ausführlicher Erklärung und lässt dich jederzeit wechsel
 Sidecar im Ordner – der häufigste Fall bei frisch digitalisierten Rollen – schlägt `auto` `json`/`copies` vor, auch wenn
 du eigentlich `xmp` oder `rawtherapee` willst; wähle dann in der Web-UI bewusst um.
 
-Die Originale werden nie verändert. Sidecars werden **ergänzt**: vorhandene Einstellungen bleiben stehen, nur Crop und
-Farblabel werden gesetzt. Ausgabeordner tragen die Markierung `.autocrop-output` und werden bei der nächsten Suche übersprungen.
+Die Originale werden nie verändert. Sidecars werden **ergänzt**: vorhandene Einstellungen bleiben stehen, nur Crop, Winkel
+und Farblabel werden gesetzt. Ausgabeordner tragen die Markierung `.autocrop-output` und werden bei der nächsten Suche übersprungen.
 
 `xmp` schreibt nur für proprietäre RAWs. Enthält eine Sitzung auch JPEG/TIFF/PNG/DNG, werden diese von `xmp` nicht
 geschrieben – die Web-UI markiert sie mit einer Kachel „nicht geschrieben“ und erklärt es im Crop-Editor, **bevor** du
@@ -247,13 +247,13 @@ Grenzen der Ziele (ehrlicher Stand):
   ICC-Profil und EXIF; 16-Bit-TIFF/PNG behalten die Bittiefe, aber ohne ICC-Profil und EXIF.
 - **`xmp`**: nur für proprietäre RAWs (Lightroom liest für JPEG/TIFF/DNG keine Sidecars; diese Bilder werden
   übersprungen). Die Crop-Werte werden in die Sensorlage der RAW-Datei umgerechnet (Orientierung aus dem RAW-Kopf bzw.
-  über rawpy); diese Annahme über Adobes Koordinaten ist **nicht gegen Lightroom geprüft**. Lightroom übernimmt geänderte
-  Sidecars erst mit „Metadaten aus Datei lesen“. Ein Schräglagen-Winkel wird nicht übertragen; der Crop geht achsparallel
-  im Originalrahmen hinüber (Hinweis im Ergebnis).
+  über rawpy). Crop und Winkel sind mit darktables Lightroom-Import geprüft (4.6), **nicht mit Lightroom selbst**.
+  Lightroom übernimmt geänderte Sidecars erst mit „Metadaten aus Datei lesen“.
 - **`rawtherapee`**: Crop in Pixeln des analysierten Rahmens. Mit `--converter rawtherapee` ist das RawTherapees eigener
-  Rahmen; mit einem anderen Konverter kann er um einige Pixel abweichen (Hinweis im Ergebnis). Kein Winkel. Ein neu
-  angelegtes `.pp3` enthält nur Crop und Label – RawTherapee nimmt für den Rest seine eingebauten Standards, nicht dein
-  Standardprofil. Besser: Bilder vorher einmal in RawTherapee öffnen. Gegen RawTherapee selbst nicht getestet.
+  Rahmen; mit einem anderen Konverter kann er um einige Pixel abweichen (Hinweis im Ergebnis). Ein
+  Winkel, der schon im Profil steht, wird ersetzt: gemessen wird am ungedrehten Bild. Ein neu
+  angelegtes `.pp3` enthält nur Crop, Drehung und Label – RawTherapee nimmt für den Rest seine eingebauten Standards, nicht dein
+  Standardprofil. Besser: Bilder vorher einmal in RawTherapee öffnen. Geprüft mit `rawtherapee-cli` 5.10.
 - **`darktable_xmp`**: dieselben History-Schritte wie das Plugin (gegen darktable 4.6, 5.2 und 5.6 per `darktable-cli` geprüft).
   Vorhandene History bleibt, die neuen Schritte kommen oben drauf; rückgängig gemachte Schritte (ab `history_end`)
   entfallen wie bei jeder neuen Bearbeitung in darktable. Blau/lila bleiben. Eine History in unbekannter Form wird
@@ -382,7 +382,7 @@ erhalten (ohne darktable: denselben Befehl erneut starten).
 
 **Ziel-Auswahl (eigenständiger Modus):** direkt unter dem Kopf zeigt ein Panel „Ziel: was passiert bei „Fertig“?“ alle
 eigenständigen Ziele als Karten – jede mit Kurzbeschreibung, ausführlichem Absatz, was sie tut und wo Dateien landen,
-Aufzählung ihrer Grenzen (Geradestellen, Ungetestetes, RAW-only, …) und, falls zutreffend, wie viele Bilder dieser
+Aufzählung ihrer Grenzen (Ungetestetes, RAW-only, …) und, falls zutreffend, wie viele Bilder dieser
 Sitzung sie nicht schreiben würde und warum. Ein Vorschlag ist markiert, die aktuell gewählte Karte ebenfalls. Ein Klick
 auf eine andere Karte wechselt sofort (solange die Sitzung nicht gesperrt ist); war die Sitzung vorher schon einmal mit
 einem anderen Ziel fertig, weist ein Hinweis darauf hin, dass dessen Dateien liegen bleiben.

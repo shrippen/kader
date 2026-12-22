@@ -12,7 +12,7 @@ const standalone = () => !!store.s && store.s.mode === 'standalone';
 // Ziel als Elementpaar, bei Ausgabeordner mit Pfad
 const targetHtml = (s) => T('tgt_' + s.target.name) + (s.target.out ? ` <code>${esc(s.target.out)}</code>` : '');
 // Zahl der "tgt_<name>_limitN"-Zeilen je Ziel (siehe i18n.js)
-const TARGET_LIMITS = { copies: 3, json: 2, xmp: 4, rawtherapee: 4, darktable_xmp: 4 };
+const TARGET_LIMITS = { copies: 3, json: 2, xmp: 3, rawtherapee: 3, darktable_xmp: 4 };
 let settingsBuilt = false;
 let refreshTimer = null;
 let logLines = [];
@@ -157,7 +157,6 @@ function targetCardHtml(o, current, editable) {
     <p>${T('tgt_' + o.name + '_tagline')}</p>
     <p class="field-hint">${T('tgt_' + o.name + '_desc')}</p>
     <ul class="target-limits field-hint">${limits}</ul>
-    <p class="field-hint">${T(o.straightens ? 'target_straightens_yes' : 'target_straightens_no')}</p>
     ${o.out ? `<p class="field-hint">${T('target_out_hint', o.out)}</p>` : ''}
     ${incompat}
   </button>`;

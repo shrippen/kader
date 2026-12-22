@@ -20,7 +20,6 @@ Koordinatensystem von darktables Crop-Modul (siehe companion-ui-plan.md, Abschni
 import copy
 import hashlib
 import json
-import math
 import os
 import shutil
 import threading
@@ -31,6 +30,7 @@ from datetime import datetime, timezone
 import crop_rating
 
 from . import skew, targets
+from .straight import crop_from_straight, crop_to_straight, fit_box, point_to_straight, straight_size
 
 DEFAULT_ROOT = os.environ.get("KADER_CACHE") or os.path.join(
     os.path.expanduser("~"), ".cache", "kader")
@@ -124,58 +124,6 @@ def crop_to_pixels(crop, img_w, img_h):
 
 
 MAX_STRAIGHTEN_DEG = 10.0
-
-
-def straight_size(size, deg):
-    """Groesse der geradegestellten Flaeche = Bounding-Box des gedrehten Bildes.
-    Entspricht der Ausgabe von darktables Modul "Drehen und Perspektive" (ashift) ohne
-    Zuschnitt (Rotation 5 Grad auf 1333x2000 ergibt dort 1502x2108)."""
-    w, h = size
-    t = math.radians(abs(deg))
-    return (w * math.cos(t) + h * math.sin(t), h * math.cos(t) + w * math.sin(t))
-
-
-def _rot(dx, dy, deg_cw):
-    t = math.radians(deg_cw)
-    return dx * math.cos(t) - dy * math.sin(t), dx * math.sin(t) + dy * math.cos(t)
-
-
-def crop_to_straight(crop, size, deg):
-    """Crop [l,t,r,b] im Original -> im geradegestellten Bild (Mitte mitdrehen, Groesse behalten).
-
-    ``deg`` = gemessene Schraeglage (+ = Bildinhalt im Uhrzeigersinn verdreht); die
-    Korrektur dreht den Inhalt um ``deg`` gegen den Uhrzeigersinn."""
-    w, h = size
-    W, H = straight_size(size, deg)
-    l, t, r, b = crop
-    dx, dy = _rot((l + r) / 2 * w - w / 2, (t + b) / 2 * h - h / 2, -deg)
-    cw, ch = (r - l) * w, (b - t) * h
-    return _fit_box(W / 2 + dx, H / 2 + dy, cw, ch, W, H)
-
-
-def crop_from_straight(crop, size, deg):
-    """Umkehrung von :func:`crop_to_straight`."""
-    w, h = size
-    W, H = straight_size(size, deg)
-    l, t, r, b = crop
-    dx, dy = _rot((l + r) / 2 * W - W / 2, (t + b) / 2 * H - H / 2, deg)
-    cw, ch = (r - l) * W, (b - t) * H
-    return _fit_box(w / 2 + dx, h / 2 + dy, cw, ch, w, h)
-
-
-def point_to_straight(pt, size, deg):
-    """Punkt [x, y] (normiert im Original) -> normiert im geradegestellten Bild."""
-    w, h = size
-    W, H = straight_size(size, deg)
-    dx, dy = _rot(pt[0] * w - w / 2, pt[1] * h - h / 2, -deg)
-    return [round((W / 2 + dx) / W, 5), round((H / 2 + dy) / H, 5)]
-
-
-def _fit_box(cx, cy, cw, ch, W, H):
-    cw, ch = min(cw, W), min(ch, H)
-    x0 = min(max(cx - cw / 2, 0.0), W - cw)
-    y0 = min(max(cy - ch / 2, 0.0), H - ch)
-    return [round(x0 / W, 5), round(y0 / H, 5), round((x0 + cw) / W, 5), round((y0 + ch) / H, 5)]
 
 
 def new_session_id():
@@ -682,7 +630,7 @@ class Session:
                 cw, ch = (cur[2] - cur[0]) * W, (cur[3] - cur[1]) * H
                 landscape = cw >= ch
                 w, h = (long_px, short_px) if landscape else (short_px, long_px)
-                new = _fit_box((cur[0] + cur[2]) / 2 * W, (cur[1] + cur[3]) / 2 * H, w, h, W, H)
+                new = fit_box((cur[0] + cur[2]) / 2 * W, (cur[1] + cur[3]) / 2 * H, w, h, W, H)
                 op["ids"][str(img["id"])] = {"manual": copy.deepcopy(img.get("manual"))}
                 img["manual"] = {"crop": new, "deg": self.straight_deg(img), "at": now_iso(), "derived": "roll"}
                 n += 1

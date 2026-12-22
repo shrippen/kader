@@ -219,7 +219,6 @@ def write_sidecar(path, steps, label):
 
 class DarktableXmpTarget(Target):
     name = "darktable_xmp"
-    straightens = True      # Modul "Drehen und Perspektive" (ashift), wie das Plugin
 
     def apply(self, session, plan):
         from .. import dtconfig
