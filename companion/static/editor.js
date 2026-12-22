@@ -3,6 +3,7 @@ import { api, thumbUrl } from './api.js';
 import { T, S, esc, reasonHtml, msgHtml } from './i18n.js';
 import { store, byId, isEditable, galleryOrder } from './store.js';
 import { guard, toast } from './ui.js';
+import { zoomControls, initZoom, disposeZoom, resetZoom, zoomStep, placeFrame, startPan, showImage } from './zoom.js';
 
 const MIN = 0.02;
 const HANDLES = ['nw', 'n', 'ne', 'w', 'e', 'sw', 's', 'se'];
@@ -72,6 +73,7 @@ export function closeEditor() {
   flushSave();
   document.removeEventListener('keydown', onKey, true);
   window.removeEventListener('resize', layout);
+  disposeZoom();
   ed = null;
   prefetched.clear();
   el().hidden = true;
@@ -84,9 +86,8 @@ export function refreshEditor() {
   if (!ed) return;
   if (!byId(ed.id)) { closeEditor(); return; }
   if (ed.drag) return;                 // waehrend des Ziehens nichts ueberschreiben
-  const im = el().querySelector('#ed-img');
-  const src = thumbUrl(ed.id, BIG);
-  if (im && im.getAttribute('src') !== src) { im.src = src; layout(); }     // geradegestellt <-> Original
+  showImage();
+  layout();                             // geradegestellt <-> Original: anderes Seitenverhaeltnis
   renderSide();
   renderStrip();
   syncCrop();
@@ -95,10 +96,14 @@ export function refreshEditor() {
 
 function cur() { return byId(ed.id); }
 
+// Das gezeigte Bild fuer den Zoom: in BIG, gezoomt in der Groesse des Exports.
+function shown() {
+  return { id: ed.id, base: BIG, longEdge: Math.max(0, ...(cur().export_size || [])) };
+}
+
 // ── Aufbau ───────────────────────────────────────────────────────────────────
 
 function build() {
-  const img = cur();
   el().innerHTML = `
     <div class="editor-head">
       <h2 class="hud" id="ed-title"></h2>
@@ -123,6 +128,7 @@ function build() {
         <span id="ed-cand-chips" class="row"></span>
         <span class="toolbar-sep"></span>
         <div class="seg" role="group"><button type="button" data-act="lines" aria-pressed="true" title="${esc(S('lines_h'))}">${T('lines')}</button></div>
+        ${zoomControls()}
       </div>
       <div class="stage" id="ed-stage" aria-label="Crop">
         <div class="stage-frame" id="ed-frame">
@@ -132,15 +138,14 @@ function build() {
           <svg class="skewlines" id="ed-skewlines" viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true"></svg>
           <div id="ed-cands"></div>
           <div class="cropbox" id="ed-crop">${HANDLES.map((h) => `<i class="handle" data-h="${h}"></i>`).join('')}</div>
-          <span class="readout" id="ed-readout"></span>
         </div>
+        <span class="readout" id="ed-readout"></span>
       </div>
     </div>
     <aside class="editor-side" id="ed-side"></aside>
     <div class="strip" id="ed-strip" aria-label="Film"></div>`;
   const image = el().querySelector('#ed-img');
   image.addEventListener('load', layout);
-  image.src = thumbUrl(img.id, BIG);
   el().addEventListener('click', onClick);
   el().addEventListener('change', (e) => {
     const inp = e.target.closest('[data-deg]');
@@ -150,6 +155,8 @@ function build() {
     else toast(T('skew_range'), 'error');
   });
   const stage = el().querySelector('#ed-stage');
+  initZoom(stage, { source: shown, relayout: layout });
+  showImage();
   stage.addEventListener('pointerdown', onDown);
   stage.addEventListener('pointermove', onMove);
   stage.addEventListener('pointerup', onUp);
@@ -175,8 +182,7 @@ function layout() {
   if (w <= 0 || h <= 0) return;
   let fw = w, fh = w / ar;
   if (fh > h) { fh = h; fw = h * ar; }
-  frame.style.width = `${Math.floor(fw)}px`;
-  frame.style.height = `${Math.floor(fh)}px`;
+  placeFrame(frame, Math.floor(fw), Math.floor(fh));
 }
 
 function renderStrip() {
@@ -295,7 +301,7 @@ function renderSide() {
     ${skewHtml(img)}
     ${confPartsHtml(img)}
     ${reasons ? `<div><div class="h-label" role="heading" aria-level="3">${T('reasons')}</div><ul class="reasons">${reasons}</ul></div>` : ''}
-    <p class="toolbar-label">${T('k_move')}<br>${T('k_group')}<br>${T('k_accept')}</p>`;
+    <p class="toolbar-label">${T('k_move')}<br>${T('k_group')}<br>${T('k_accept')}<br>${T('k_zoom')}<br>${T('k_pan')}</p>`;
   const film = store.s.film_aspects && store.s.film_aspects[img.film];
   el().querySelector('[data-ratio="film"]').disabled = !film;
 }
@@ -434,7 +440,7 @@ export function dragCrop(mode, c0, dx, dy, rho, W, H) {
 }
 
 function onDown(e) {
-  if (!ed || !isEditable()) return;
+  if (!ed || startPan(e) || !isEditable()) return;
   const h = e.target.closest('.handle');
   const box = e.target.closest('.cropbox');
   if (!h && !box) return;
@@ -498,8 +504,7 @@ function go(delta) {
   el().querySelector('#ed-cands').innerHTML = '';
   el().querySelector('#ed-cand-chips').innerHTML = '';
   el().querySelectorAll('[data-ratio]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.ratio === 'free')));
-  const im = el().querySelector('#ed-img');
-  im.src = thumbUrl(id, BIG);
+  resetZoom(); showImage();
   renderSide(); renderStrip(); syncCrop(); layout();
   prefetch();
 }
@@ -591,7 +596,7 @@ function onKey(e) {
     e.preventDefault();
     const img = cur();
     const W = img.export_size ? img.export_size[0] : 1000, H = img.export_size ? img.export_size[1] : 1000;
-    const step = e.shiftKey ? 10 : 1;
+    const step = zoomStep(e.shiftKey ? 10 : 1);
     ed.crop = dragCrop(e.altKey ? 'se' : 'move', ed.crop, arrows[0] * step / W, arrows[1] * step / H, e.altKey ? ratioValue() : null, W, H);
     drawCrop();
     saveSoon();

@@ -15,6 +15,7 @@ Der Server laeuft mit ``.venv``, sonst mit dem Python des Aufrufs.
 """
 import argparse
 import json
+import math
 import os
 import subprocess
 import sys
@@ -30,6 +31,9 @@ PHOTOS = os.path.join(ROOT, "Testphotos", "Film 27")
 # Nennlage des Bildfelds in den Demo-Scans (demo/rolls.py, _scan: 1200 x 1822 mittig in 1333 x 2000).
 # Jedes Bild weicht davon um Versatz und Drehung ab; fuer die Pruefungen reicht das als Referenz.
 DEMO_FRAME = {"x": 66, "y": 89, "width": 1200, "height": 1822}
+ZOOM = 4
+WHEEL_STEP = 1.0015      # companion/static/zoom.js: Faktor je Pixel Radweg
+ARROW_PX = 10            # Umschalt+Pfeil im Editor, in Bildpunkten bei 1x
 
 
 @dataclass
@@ -276,6 +280,141 @@ def check_crop_drag(ui):
     pg.wait_for_selector("#editor", state="hidden")
 
 
+def image_state(pg, iid):
+    st = json.loads(pg.evaluate("fetch('/api/session',{headers:{'X-Token':new URLSearchParams(location.search).get('t')}}).then(r=>r.text())"))
+    return next(i for i in st["images"] if str(i["id"]) == str(iid))
+
+
+def new_crop(pg, iid, old):
+    """Wartet, bis der Server einen anderen Crop als ``old`` hat."""
+    for _ in range(50):
+        crop = image_state(pg, iid)["crop"]
+        if crop != old:
+            return crop
+        pg.wait_for_timeout(100)
+    raise AssertionError(f"Crop unveraendert: {old}")
+
+
+def rect(pg, selector):
+    return pg.locator(selector).bounding_box()
+
+
+def center(box):
+    return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+
+
+def drag(pg, start, dx, dy, button="left"):
+    pg.mouse.move(*start)
+    pg.mouse.down(button=button)
+    pg.mouse.move(start[0] + dx, start[1] + dy, steps=4)
+    pg.mouse.up(button=button)
+
+
+def check_zoom_in(ui):
+    """Rad zoomt um den Zeiger: Griff bleibt stehen und gleich gross, Rahmen liegt auf dem Bild."""
+    pg, iid = ui.pg, ui.drag_id
+    pg.locator(f'#bands .tile[data-id="{iid}"]').dblclick()
+    pg.wait_for_function("document.querySelector('#ed-img')?.naturalWidth>0")
+    pg.wait_for_timeout(300)
+    fit = rect(pg, "#ed-frame")
+    before = rect(pg, "#ed-crop .handle[data-h='se']")
+
+    pointer = [round(v) for v in center(before)]     # Radereignisse melden ganze Pixel
+
+    def under_pointer(box):           # Bildpunkt unter dem Zeiger, 0..1
+        return (pointer[0] - box["x"]) / box["width"], (pointer[1] - box["y"]) / box["height"]
+
+    pg.mouse.move(*pointer)
+    pg.mouse.wheel(0, -math.log(ZOOM) / math.log(WHEEL_STEP))
+    pg.wait_for_function("document.querySelector('#ed-stage').classList.contains('is-zoomed')")
+    frame, handle = rect(pg, "#ed-frame"), rect(pg, "#ed-crop .handle[data-h='se']")
+    assert abs(frame["width"] / fit["width"] - ZOOM) < 0.01, f"Zoom {frame['width'] / fit['width']}"
+    drift = math.dist([a * frame["width"] for a in under_pointer(frame)],
+                      [b * frame["width"] for b in under_pointer(fit)])
+    assert drift <= 1, f"Punkt unter dem Zeiger wandert um {drift} px"
+    assert handle["width"] == before["width"], "Griff waechst mit dem Zoom"
+    assert f"{ZOOM}00 %" in pg.inner_text("#ed-zoom")
+
+    img = image_state(pg, iid)
+    box = rect(pg, "#ed-crop")
+    assert abs(box["x"] - (frame["x"] + img["crop"][0] * frame["width"])) <= 1.5, "Rahmen nicht auf dem Bild"
+    assert abs(box["y"] - (frame["y"] + img["crop"][1] * frame["height"])) <= 1.5, "Rahmen nicht auf dem Bild"
+    full = max(img["export_size"])
+    pg.wait_for_function(f"document.querySelector('#ed-img').src.includes('w={full}&')")
+    shot(ui, "2b-editor-zoom.png")
+
+
+def check_zoom_edit(ui):
+    """Bei Zoom rechnen Griff und Pfeiltaste in Bildanteilen: ein Viertel so viel wie bei 1x."""
+    pg, iid = ui.pg, ui.drag_id
+    old = image_state(pg, iid)
+    frame = rect(pg, "#ed-frame")
+    drag(pg, center(rect(pg, "#ed-crop .handle[data-h='se']")), -80, -60)
+    crop = new_crop(pg, iid, old["crop"])
+    for side, moved, size in ((2, -80, frame["width"]), (3, -60, frame["height"])):
+        got = crop[side] - old["crop"][side]
+        assert abs(got - moved / size) <= 1 / size, f"Kante {side}: {got} statt {moved / size}"
+
+    pg.wait_for_timeout(300)
+    pg.keyboard.press("Shift+ArrowLeft")
+    moved = (new_crop(pg, iid, crop)[0] - crop[0]) * old["export_size"][0]
+    assert abs(moved + ARROW_PX / ZOOM) <= 1, f"Pfeilschritt bei Zoom: {moved} Bildpunkte"
+    pg.wait_for_timeout(300)
+
+
+def check_zoom_pan(ui):
+    """Mittlere Taste, Leertaste und freie Flaeche verschieben die Ansicht, nicht den Crop."""
+    pg = ui.pg
+    crop = image_state(pg, ui.drag_id)["crop"]
+
+    def panned(start, button="left"):
+        old = rect(pg, "#ed-frame")
+        drag(pg, start, -30, -20, button)
+        new = rect(pg, "#ed-frame")
+        assert abs(new["x"] - old["x"] + 30) <= 1 and abs(new["y"] - old["y"] + 20) <= 1, f"{old} -> {new}"
+
+    handle = center(rect(pg, "#ed-crop .handle[data-h='se']"))
+    panned((handle[0] - 100, handle[1] - 100), "middle")      # auf dem Crop
+    handle = center(rect(pg, "#ed-crop .handle[data-h='se']"))
+    panned((handle[0] + 40, handle[1] + 40))                  # freie Flaeche neben dem Crop
+    handle = center(rect(pg, "#ed-crop .handle[data-h='se']"))
+    pg.mouse.move(handle[0] - 100, handle[1] - 100)
+    pg.keyboard.down(" ")
+    panned((handle[0] - 100, handle[1] - 100))
+    pg.keyboard.up(" ")
+    pg.wait_for_timeout(600)
+    assert image_state(pg, ui.drag_id)["crop"] == crop, "Verschieben hat den Crop geaendert"
+
+
+def check_zoom_reset(ui):
+    """0, Tasten, Knoepfe und Bildwechsel."""
+    pg = ui.pg
+
+    def width():
+        return rect(pg, "#ed-frame")["width"]
+
+    pg.keyboard.press("0")
+    fit = width()
+    assert not pg.locator("#ed-stage.is-zoomed").count(), "0 zeigt nicht das ganze Bild"
+    for zoom_in, zoom_out in ((lambda: pg.keyboard.press("+"), lambda: pg.keyboard.press("-")),
+                              (lambda: pg.click("#ed-zoom [data-zoom=in]"), lambda: pg.click("#ed-zoom [data-zoom=out]"))):
+        zoom_in()
+        assert width() > fit * 1.2
+        zoom_out()
+        assert abs(width() - fit) <= 1
+    pg.keyboard.press("+")
+    pg.click("#ed-zoom [data-zoom=fit]")
+    assert abs(width() - fit) <= 1
+
+    pg.keyboard.press("+")
+    step = "]" if pg.locator("#ed-strip [aria-current] + button").count() else "["
+    pg.keyboard.press(step)
+    pg.wait_for_timeout(300)
+    assert not pg.locator("#ed-stage.is-zoomed").count(), "Bildwechsel behaelt den Zoom"
+    pg.keyboard.press("Escape")
+    pg.wait_for_selector("#editor", state="hidden")
+
+
 def check_lock(ui):
     """Fertig sperrt."""
     pg, id2 = ui.pg, ui.drag_id
@@ -332,7 +471,7 @@ def check_theme_and_quit(ui):
 
 
 STEPS = (check_gallery, check_keys_and_drag, check_accept, check_editor_open, check_editor_side,
-         check_crop_drag, check_lock, check_reopen, check_theme_and_quit)
+         check_crop_drag, check_zoom_in, check_zoom_edit, check_zoom_pan, check_zoom_reset, check_lock, check_reopen, check_theme_and_quit)
 
 
 def run_browser(ui, chromium):

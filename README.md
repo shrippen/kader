@@ -380,7 +380,7 @@ Unter **Voreinstellungen → Lua → Kader**:
 ## Web-UI
 
 Gilt für alle Ziele. Kacheln nach 🟢 Grün / 🟡 Gelb / 🔴 Rot, Umsortieren per Drag-and-drop, Crop-Editor mit Ziehgriffen
-und Kandidaten, „Größe auf Rolle“, „Auswahl neu erkennen“ mit anderen Einstellungen, Akzeptieren (`A`) und Überspringen (`S`).
+und Kandidaten, Zoom im Editor (Mausrad, `+` `−` `0`; verschieben mit mittlerer Taste oder Leertaste), „Größe auf Rolle“, „Auswahl neu erkennen“ mit anderen Einstellungen, Akzeptieren (`A`) und Überspringen (`S`).
 Kopf und Ablaufleiste zeigen das aktive Ziel. Der Server beendet sich nach 30 Minuten ohne Aktivität; die Sitzung bleibt
 erhalten (ohne darktable: denselben Befehl erneut starten).
 

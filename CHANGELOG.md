@@ -13,6 +13,9 @@
   the geometry of the picture are detected once more, and corrections you made to them in Kader are lost.
 - The start window, its dialogs and the terminal view (`--tui`) speak English on a system in another language than
   German. `KADER_LANG=de` or `en` sets the language.
+- Zoom in the crop editor: the mouse wheel zooms about the pointer up to 8×, `+`, `−` and `0` (whole picture) or the
+  buttons above the picture work too. Move with the middle button, space and drag, or by dragging next to the crop.
+  Zoomed, the picture is loaded in full resolution and dragging the frame is correspondingly finer.
 
 #### Fixed
 
@@ -36,6 +39,9 @@
   seine Geometrie korrigiert, werden noch einmal erkannt; deine Korrekturen an ihnen in Kader gehen verloren.
 - Startfenster, Dialoge und Terminal-Anzeige (`--tui`) sind auf einem System mit anderer Sprache als Deutsch
   englisch. `KADER_LANG=de` oder `en` legt die Sprache fest.
+- Zoom im Crop-Editor: Das Mausrad vergrößert um den Zeiger bis 8×, auch mit `+`, `−` und `0` (ganzes Bild) oder den
+  Knöpfen über dem Bild. Verschoben wird mit der mittleren Taste, Leertaste und Ziehen oder durch Ziehen neben dem
+  Crop. Gezoomt lädt das Bild in voller Auflösung, und das Ziehen am Rahmen ist entsprechend feiner.
 
 #### Behoben
 

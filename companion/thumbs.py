@@ -5,7 +5,8 @@ import threading
 
 from PIL import Image, ImageOps
 
-MIN_W, MAX_W = 64, 4096
+# MAX_W: der Editor laedt gezoomt das ganze Bild; 10000 reicht fuer 61-MP-Scans (9504 px).
+MIN_W, MAX_W = 64, 10000
 _lock = threading.Lock()
 
 
