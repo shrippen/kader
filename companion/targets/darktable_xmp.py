@@ -1,7 +1,7 @@
 """darktable ohne Plugin: Crop, Drehung und Farblabel direkt in die Sidecar-XMP ``<datei>.xmp``.
 
 Dieselben History-Eintraege, die das Lua-Plugin per Style anhaengt (Module "crop" und
-"ashift", Kodierung wie in kader.lua, gegen darktable 5.6 per darktable-cli geprueft), nur ohne
+"ashift", Kodierung wie in kader.lua, gegen darktable 4.6, 5.2 und 5.6 per darktable-cli geprueft), nur ohne
 laufendes darktable. Vorhandene Sidecars werden ergaenzt: die bisherige History bleibt stehen,
 die neuen Schritte kommen oben drauf (wie jede Bearbeitung in darktable), Farblabel blau/lila
 bleiben. Ohne Sidecar entsteht eine neue XMP mit nur diesen Schritten; darktable wendet beim
@@ -25,7 +25,7 @@ from ..export import is_raw
 
 NS_DT = "http://darktable.sf.net/"
 LABEL_CODES = {"red": 0, "yellow": 1, "green": 2}        # darktable: 3 blau, 4 lila bleiben
-CROP_MODVERSION = 1
+CROP_MODVERSION = 1                                      # aelteste Fassung, Begruendung in kader.lua
 ASHIFT_MODVERSION = 5
 ASHIFT_PARAMS_SIZE = 892
 BLENDOP_VERSION = 14

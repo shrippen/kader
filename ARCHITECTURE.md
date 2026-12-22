@@ -96,8 +96,6 @@ through the Lua plug-in.
 - `kader.py` holds nearly the whole detection in 2425 lines; the companion calls its
   private helpers, the server through a private helper of `detect.py`
   (`AUDIT.md`, finding 5).
-- How darktable stores crop and rotation stands in Lua and in Python without a test;
-  the version numbers differ (`AUDIT.md`, finding 6).
 - Colours and thresholds are computed in three places (`AUDIT.md`, finding 7).
 - The browser keeps a list of film formats of its own, which differs already, and
   decides itself from which angle a picture counts as skewed (not in `AUDIT.md`).

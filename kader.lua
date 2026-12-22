@@ -502,12 +502,12 @@ end
 -- alltaeglich genutzter Mechanismus, um Bearbeitungen auf bereits
 -- editierte Bilder anzuwenden).
 --
--- crop-Parameterformat (src/iop/crop.c, modversion 3), per SQL an einem
--- echten crop-History-Eintrag verifiziert:
+-- crop-Parameterformat (src/iop/crop.c, modversion 1, wie in darktable_xmp.py):
 --   typedef struct { float cx, cy, cw, ch; int ratio_n, ratio_d; }
--- cx/cy/cw/ch sind Kantenfraktionen 0..1 (links/oben/rechts/unten,
--- gleiches Koordinatensystem wie unsere left/top/right/bottom-Werte -
--- keine Invertierung noetig).
+-- darktable schreibt Version 1 bis 5.0, 2 in 5.2, 3 ab 5.4 und rechnet aeltere um. Mit 3 verwirft
+-- 4.6 den Crop, 5.2 schneidet auf ein paar Pixel zu.
+-- cx/cy/cw/ch sind Kantenfraktionen 0..1 (links/oben/rechts/unten), wie unsere
+-- left/top/right/bottom-Werte.
 --
 -- ratio_n/ratio_d waehlen die Seitenverhaeltnis-Sperre der Aspekt-
 -- Dropdown im Modul - relevant, weil ein gesperrtes Verhaeltnis unseren
@@ -522,7 +522,7 @@ end
 -- Original-Seitenverhaeltnis gezwungen wird.
 local CROP_RATIO_N = 0
 local CROP_RATIO_D = 0
-local CROP_MODVERSION = 3
+local CROP_MODVERSION = 1
 local CROP_BLENDOP_VERSION = 14
 -- blendop_params eines echten, per obigem SQL-Check beobachteten
 -- crop-Eintrags dieser darktable-Version - das ist ein Default-Blendmode

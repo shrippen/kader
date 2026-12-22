@@ -254,7 +254,7 @@ Grenzen der Ziele (ehrlicher Stand):
   Rahmen; mit einem anderen Konverter kann er um einige Pixel abweichen (Hinweis im Ergebnis). Kein Winkel. Ein neu
   angelegtes `.pp3` enthält nur Crop und Label – RawTherapee nimmt für den Rest seine eingebauten Standards, nicht dein
   Standardprofil. Besser: Bilder vorher einmal in RawTherapee öffnen. Gegen RawTherapee selbst nicht getestet.
-- **`darktable_xmp`**: dieselben History-Schritte wie das Plugin (gegen darktable 5.6 per `darktable-cli` geprüft).
+- **`darktable_xmp`**: dieselben History-Schritte wie das Plugin (gegen darktable 4.6, 5.2 und 5.6 per `darktable-cli` geprüft).
   Vorhandene History bleibt, die neuen Schritte kommen oben drauf; rückgängig gemachte Schritte (ab `history_end`)
   entfallen wie bei jeder neuen Bearbeitung in darktable. Blau/lila bleiben. Eine History in unbekannter Form wird
   nicht angefasst (Fehler im Ergebnis). darktable liest die XMP nur beim **Import**: für schon importierte Bilder

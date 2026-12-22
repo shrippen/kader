@@ -47,11 +47,15 @@ local dt = {
     import = function(path)
       local f = io.open(path); local xml = f:read("*a"); f:close()
       local name = xml:match("<name>(.-)</name>")
-      local entry = { name = name }
+      local entry = { name = name, plugins = {} }
       for block in xml:gmatch("<plugin>(.-)</plugin>") do
         local op = block:match("<operation>(.-)</operation>")
         local params = block:match("<op_params>(.-)</op_params>")
         local enabled = block:match("<enabled>(%d)</enabled>") == "1"
+        -- Rohfassung fuer den Vergleich mit dem Sidecar-Ziel (tests/test_darktable_format.py)
+        entry.plugins[#entry.plugins + 1] = string.format('["%s","%s","%s","%d","%s","%s"]', op,
+          block:match("<module>(.-)</module>"), params, enabled and 1 or 0,
+          block:match("<blendop_version>(.-)</blendop_version>"), block:match("<blendop_params>(.-)</blendop_params>"))
         if op == "crop" then entry.params, entry.enabled = params, enabled
         elseif op == "ashift" then
           entry.ashift_bytes, entry.ashift_enabled = #params // 2, enabled
@@ -63,7 +67,7 @@ local dt = {
     apply = function(style, image)
       styles_applied[#styles_applied + 1] = { file = image.filename, id = image.id,
         enabled = style.enabled, crop = hex_to_floats(style.params),
-        angle = style.angle, ashift_enabled = style.ashift_enabled, ashift_bytes = style.ashift_bytes }
+        plugins = table.concat(style.plugins, ","), angle = style.angle, ashift_enabled = style.ashift_enabled, ashift_bytes = style.ashift_bytes }
     end,
     delete = function(style)
       for i, s in ipairs(style_store) do if s == style then table.remove(style_store, i) break end end
@@ -140,9 +144,9 @@ end
 local st = {}
 for _, s in ipairs(styles_applied) do
   local function num(v) return (string.format("%.4f", v):gsub(",", ".")) end
-  st[#st + 1] = string.format('{"id":%d,"enabled":%s,"crop":[%s,%s,%s,%s],"angle":%s,"ashift_enabled":%s,"ashift_bytes":%s}', s.id,
+  st[#st + 1] = string.format('{"id":%d,"enabled":%s,"crop":[%s,%s,%s,%s],"angle":%s,"ashift_enabled":%s,"ashift_bytes":%s,"plugins":[%s]}', s.id,
     tostring(s.enabled), num(s.crop[1]), num(s.crop[2]), num(s.crop[3]), num(s.crop[4]),
-    s.angle and num(s.angle) or "null", tostring(s.ashift_enabled or false), tostring(s.ashift_bytes or "null"))
+    s.angle and num(s.angle) or "null", tostring(s.ashift_enabled or false), tostring(s.ashift_bytes or "null"), s.plugins)
 end
 local pr = {}
 for _, p in ipairs(prints) do pr[#pr + 1] = '"' .. p:gsub('"', '\\"') .. '"' end
