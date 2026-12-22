@@ -23,7 +23,9 @@ import re
 import xml.etree.ElementTree as ET
 
 from . import Target, skip_message
+from .. import messages
 from ..export import is_raw
+from ..messages import MessageError, msg
 from ..orientation import MIRRORED, SWAPPED, crop_to_stored, raw_orientation
 from ..straight import point_from_straight
 
@@ -82,12 +84,12 @@ class XmpTarget(Target):
         path = img["path"]
         ok, _ = self.compatible(img)
         if not ok:
-            return {"status": "skipped", "message": "XMP-Sidecar nur fuer proprietaere RAWs"}
+            return {"status": "skipped", "message": msg("note_xmp_raw_only")}
         side = sidecar_path(path)
         if e.get("skip_reason"):
             return {"status": "skipped", "message": skip_message(e)}
         if not e.get("changed") and os.path.exists(side):
-            return {"status": "ok", "message": "unveraendert"}
+            return {"status": "ok", "message": msg("note_unchanged")}
 
         notes = []
         values = {("xmp", "Label"): LABEL_NAMES[e["label"]],
@@ -95,18 +97,18 @@ class XmpTarget(Target):
         if e["apply"]:
             orient = raw_orientation(path)
             if orient is None:
-                notes.append("Orientierung unbekannt, als normal angenommen")
+                notes.append(msg("note_orient_unknown"))
             values.update(crop_values(e["crop"], e.get("angle"), img.get("export_size"), orient))
         elif e.get("was_applied"):
             values[("crs", "HasCrop")] = "False"
-            notes.append("Crop entfernt")
+            notes.append(msg("note_crop_removed"))
 
         try:
             write_sidecar(side, values)
-        except (OSError, ET.ParseError) as ex:
-            return {"status": "error", "message": f"{os.path.basename(side)}: {ex}"}
+        except (OSError, ET.ParseError, MessageError) as ex:
+            return {"status": "error", "message": msg("err_file", os.path.basename(side), messages.of(ex))}
         status = "ok" if e["apply"] else "skipped"
-        return {"status": status, **({"message": "; ".join(notes)} if notes else {})}
+        return {"status": status, **({"message": notes} if notes else {})}
 
 
 def crop_values(crop, deg, size, orient):
@@ -142,7 +144,7 @@ def update_xmp(text, values):
     for end in _ROOT_END.finditer(text):
         pass
     if not start or not end:
-        raise ET.ParseError("kein xmpmeta/rdf:RDF gefunden")
+        raise MessageError("err_no_xmp_root")
     head, body, tail = text[:start.start()], text[start.start():end.end()], text[end.end():]
 
     for prefix, uri in _namespaces(body).items():
@@ -156,7 +158,7 @@ def update_xmp(text, values):
     if not descs:
         rdf_root = root if root.tag == rdf + "RDF" else root.find(rdf + "RDF")
         if rdf_root is None:
-            raise ET.ParseError("kein rdf:RDF gefunden")
+            raise MessageError("err_no_rdf")
         descs = [ET.SubElement(rdf_root, rdf + "Description", {rdf + "about": ""})]
 
     # vorhandene Werte (als Attribut oder als Kind-Element) entfernen, dann am ersten Description setzen

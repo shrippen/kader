@@ -343,26 +343,46 @@ const D = {
   },
 };
 
+// Texte der Server-Meldungen; dieselbe Datei liest companion/messages.py
+const MSG = await (await fetch('/static/messages.json')).json();
+
 const fmt = (s, args) => String(s).replace(/\{(\d+)\}/g, (_, i) => (args[i] ?? ''));
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+// Ein Wert in einer Sprache: fertiger Text, Begriff {t} (term_<t>), Meldung {key, args} des Servers (messages.json)
+// oder eine Liste davon. Nach ganzen Saetzen ein Leerzeichen, sonst "; " (wie companion/messages.py).
+const textOf = (lang, m) => {
+  if (Array.isArray(m)) {
+    return m.map((x) => textOf(lang, x)).reduce((out, part) => out + (out.endsWith('.') ? ' ' : '; ') + part);
+  }
+  if (!m || typeof m !== 'object') return String(m ?? '');
+  if ('t' in m) return D[lang]['term_' + m.t] ?? m.t;
+  const args = (m.args || []).map((a) => textOf(lang, a));
+  const text = MSG[lang][m.key];
+  return text == null ? [m.key, ...args].join(' ') : fmt(text, args);
+};
+const pair = (one) => `<span lang="en">${esc(one('en'))}</span><span lang="de">${esc(one('de'))}</span>`;
+
 // Elementpaar (zwei Sprachen) als HTML
 export const T = (key, ...args) =>
-  `<span lang="en">${esc(fmt(D.en[key] ?? key, args))}</span><span lang="de">${esc(fmt(D.de[key] ?? key, args))}</span>`;
+  pair((lang) => fmt(D[lang][key] ?? key, args.map((a) => textOf(lang, a))));
 
-// Text in der aktuellen Sprache (fuer title/aria-label/Meldungen)
+// Meldung des Servers (oder fertiger Text aus alten Sitzungen) als Elementpaar
+export const msgHtml = (m) => pair((lang) => textOf(lang, m));
+
 // Ein Grund der Erkennung in beiden Sprachen: {key, args} mit Text reason_<key>; ein Argument {t} ist ein Begriff
 // (term_<t>). Gruende aus Sitzungen vor 0.5.1 sind fertiger deutscher Text und bleiben so.
 export const reasonHtml = (r) => {
   if (typeof r === 'string') return esc(r);
-  const one = (lang) => {
-    const args = (r.args || []).map((a) => (a && typeof a === 'object' ? D[lang]['term_' + a.t] ?? a.t : a));
+  return pair((lang) => {
+    const args = (r.args || []).map((a) => textOf(lang, a));
     const text = D[lang]['reason_' + r.key];
-    return esc(text == null ? [r.key, ...args].join(' ') : fmt(text, args));
-  };
-  return `<span lang="en">${one('en')}</span><span lang="de">${one('de')}</span>`;
+    return text == null ? [r.key, ...args].join(' ') : fmt(text, args);
+  });
 };
+
+// Text in der aktuellen Sprache (fuer title/aria-label/Meldungen)
 export const S = (key, ...args) => {
   const lang = document.documentElement.lang === 'de' ? 'de' : 'en';
   return fmt(D[lang][key] ?? key, args);

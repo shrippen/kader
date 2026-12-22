@@ -1,6 +1,6 @@
 // Companion-UI: Hauptmodul (Kopf, Phasen, Werkzeugleiste, Einstellungen, Fertig/Zurueck).
 import { api, events, setDegLookup } from './api.js';
-import { T, S, esc } from './i18n.js';
+import { T, S, esc, msgHtml } from './i18n.js';
 import { store, setLS, byId, isEditable, selectedIds } from './store.js';
 import { guard, toast, dialog, live, fresh } from './ui.js';
 import { initGallery, renderGallery, setSelection } from './gallery.js';
@@ -108,9 +108,9 @@ function renderNotice() {
     const title = ok ? 'applied_msg' + sfx : (standalone() ? 'failed_msg_standalone' : 'failed_msg');
     host.innerHTML = `<div class="callout ${ok ? 'callout-ok' : 'callout-danger'} notice"><div><strong>${T(title)}</strong>
       ${standalone() ? `<div class="field-hint">${T('target')}: ${targetHtml(s)}</div>` : ''}
-      ${res.message ? `<div class="field-hint">${esc(res.message)}</div>` : ''}
+      ${res.message ? `<div class="field-hint">${msgHtml(res.message)}</div>` : ''}
       ${imgs.length ? `<div class="field-hint">${T('result_ok')}: ${cnt('ok')} · ${T('result_skipped')}: ${cnt('skipped')} · ${T('result_error')}: ${cnt('error')}</div>` : ''}
-      ${msgs.length ? `<ul class="field-hint reasons">${msgs.slice(0, 8).map(([id, v]) => `<li>${esc((byId(id) || {}).filename || id)}: ${esc(v.message)}</li>`).join('')}</ul>` : ''}
+      ${msgs.length ? `<ul class="field-hint reasons">${msgs.slice(0, 8).map(([id, v]) => `<li>${esc((byId(id) || {}).filename || id)}: ${msgHtml(v.message)}</li>`).join('')}</ul>` : ''}
       </div>${reopen}</div>`;
   } else if (s.mode === 'folder') {
     const ref = s.summary.ref;

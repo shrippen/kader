@@ -17,7 +17,7 @@ import threading
 import time
 import webbrowser
 
-from . import kante_tokens
+from . import kante_tokens, messages
 from .session import read_json
 
 POLL_S = 0.25
@@ -86,7 +86,7 @@ def _renderable(app, message=None):
         imgs = list((res.get("images") or {}).values())
         cnt = lambda k: sum(1 for i in imgs if i.get("status") == k)   # noqa: E731
         if res.get("message"):
-            body.append(Text(res["message"], style=RED))
+            body.append(Text(messages.text(res["message"], "de"), style=RED))
         if imgs:
             body.append(Text(f"OK: {cnt('ok')}  Uebersprungen: {cnt('skipped')}  Fehler: {cnt('error')}"))
     else:

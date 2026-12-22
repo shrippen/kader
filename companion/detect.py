@@ -21,6 +21,7 @@ if ROOT not in sys.path:
 
 from . import converters             # noqa: E402
 from . import export as exp          # noqa: E402
+from .messages import msg            # noqa: E402
 from .session import SessionError, crop_from_pixels, crop_to_straight   # noqa: E402
 from .skew import AUTO_MIN_DEG       # noqa: E402
 from .thumbs import image_size       # noqa: E402
@@ -168,7 +169,7 @@ def film_slug(name, used):
 
 class Busy(SessionError):
     def __init__(self):
-        super().__init__("es laeuft bereits eine Analyse", 409, busy=True)
+        super().__init__("err_busy", status=409, busy=True)
 
 
 class Analyzer:
@@ -212,7 +213,7 @@ class Analyzer:
 
     def start_redetect(self, ids, settings):
         if not ids:
-            raise SessionError("keine Bilder ausgewaehlt")
+            raise SessionError("err_nothing_selected")
         self._run(self._redetect, ids, settings or {})
 
     def _run(self, fn, *args):
@@ -270,7 +271,7 @@ class Analyzer:
             converters.export_many(jobs, on_done, s.converter_name)
             for iid, err in failed.items():
                 s.image(iid)["export"] = None
-                s.apply_detection({iid: {"error": f"Export: {err}"}})
+                s.apply_detection({iid: {"error": msg("err_export", err)}})
         for iid in ids:
             img = s.image(iid)
             p = s.export_path(img)
@@ -343,7 +344,7 @@ class Analyzer:
         st = s.state["settings"]
         batch, results = self._batch(paths, st.get("format", "35mm"), 2 * max(len(paths), 1))
         for path, iid in paths.items():
-            results.setdefault(iid, {"error": "Erkennung lieferte kein Ergebnis"})
+            results.setdefault(iid, {"error": msg("err_no_result")})
         aspects = {k: v["aspect_ratio"] for k, v in batch["film_aspects"].items()}
         self._stage("skew", 0, 0)          # Tilt-Erkennung und korrigierte Erkennung
         measure_skews(results, paths)
@@ -401,7 +402,7 @@ class Analyzer:
         img = s.image(iid)
         path = s.export_path(img)
         if not path or not os.path.exists(path):
-            raise SessionError("kein Export vorhanden", 404)
+            raise SessionError("err_no_export", status=404)
         acn = _acn()
         fmt = s.state["settings"].get("format", "35mm")
         aspect = (s.state.get("film_aspects", {}).get(img["film"])

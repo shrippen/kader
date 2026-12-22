@@ -17,6 +17,7 @@
 - The reference test of the web UI marks a crop as a hit only when all four edges lie within 25 px of your
   reference (at a long side of 2000 px). Before, only the size counted, with 60 px of tolerance: a crop in the wrong
   place was a hit too. The hit rate therefore drops, also for crops in the right place.
+- In the English web UI, errors and the notes after “Finish” appear in English instead of German.
 - The darktable plug-in crops correctly in darktable up to 5.2 as well. It wrote a version of the crop settings only
   darktable 5.4 and later understand: 4.6 left the crop out, 5.2 cut the picture down to a few pixels. If you use one
   of these versions, install the plug-in again and crop the pictures it has already edited once more in darktable.
@@ -36,6 +37,7 @@
 - Der Referenz-Test der Web-Oberfläche nennt einen Crop nur noch Treffer, wenn alle vier Kanten höchstens 25 px von
   deiner Referenz entfernt liegen (bei 2000 px langer Kante). Bisher zählte nur die Größe, mit 60 px Toleranz: auch ein
   Crop an falscher Stelle war ein Treffer. Die Trefferquote sinkt deshalb, auch bei Crops an richtiger Stelle.
+- In der englischen Web-Oberfläche erscheinen Fehler und die Hinweise nach „Fertig“ auf Englisch statt auf Deutsch.
 - Das darktable-Plugin schneidet auch in darktable bis 5.2 richtig zu. Es schrieb die Zuschnitt-Einstellungen in einer
   Fassung, die erst darktable ab 5.4 versteht: 4.6 ließ den Zuschnitt weg, 5.2 schnitt auf wenige Pixel zu. Wer eine
   dieser Versionen nutzt, installiert das Plugin neu und schneidet schon bearbeitete Bilder in darktable noch einmal zu.

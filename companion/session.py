@@ -29,7 +29,7 @@ from datetime import datetime, timezone
 
 import crop_rating
 
-from . import skew, targets
+from . import messages, skew, targets
 from .straight import crop_from_straight, crop_to_straight, fit_box, point_to_straight, straight_size
 
 DEFAULT_ROOT = os.environ.get("KADER_CACHE") or os.path.join(
@@ -49,11 +49,11 @@ DEFAULT_SETTINGS = {
 }
 
 
-class SessionError(Exception):
+class SessionError(messages.MessageError):
     """Fachlicher Fehler mit HTTP-Status (409 gesperrt, 400 ungueltig, 404)."""
 
-    def __init__(self, message, status=400, **extra):
-        super().__init__(message)
+    def __init__(self, key, *args, status=400, **extra):
+        super().__init__(key, *args)
         self.status = status
         self.extra = extra
 
@@ -105,11 +105,11 @@ def clamp_crop(crop):
     try:
         l, t, r, b = (float(v) for v in crop)
     except (TypeError, ValueError):
-        raise SessionError("crop muss vier Zahlen [l,t,r,b] enthalten")
+        raise SessionError("err_crop_numbers")
     l, r = max(0.0, min(1.0, l)), max(0.0, min(1.0, r))
     t, b = max(0.0, min(1.0, t)), max(0.0, min(1.0, b))
     if r - l < 0.02 or b - t < 0.02:
-        raise SessionError("crop ist zu klein oder verdreht")
+        raise SessionError("err_crop_small")
     return [round(l, 5), round(t, 5), round(r, 5), round(b, 5)]
 
 
@@ -161,7 +161,7 @@ class Session:
         self.lock = threading.RLock()
         self.state = read_json(self.path("state.json"))
         if self.state is None:
-            raise SessionError(f"keine Sitzung in {directory}", 404)
+            raise SessionError("err_no_session", directory, status=404)
         self.history = []          # Undo-Stapel (nur im Speicher)
         self._listeners = []
         self._result_mtime = None
@@ -253,7 +253,7 @@ class Session:
         for k, img in self.state["images"].items():
             if k == key:
                 return img
-        raise SessionError(f"Bild {iid} unbekannt", 404)
+        raise SessionError("err_unknown_image", str(iid), status=404)
 
     def export_path(self, img):
         exp = img.get("export")
@@ -465,7 +465,7 @@ class Session:
 
     def _require_editable(self):
         if self.phase not in EDITABLE:
-            raise SessionError("Sitzung ist gesperrt", 409, phase=self.phase)
+            raise SessionError("err_locked_state", status=409, phase=self.phase)
 
     def add_images(self, items):
         """Neue Bilder zu einer bestehenden eigenstaendigen Sitzung hinzufuegen (Ordner beim
@@ -476,7 +476,7 @@ class Session:
         Rueckgabe: Zahl der neu hinzugefuegten Bilder."""
         with self.lock:
             if self.mode != targets.MODE_STANDALONE:
-                raise SessionError("nur in eigenstaendigen Sitzungen moeglich")
+                raise SessionError("err_standalone_only")
             existing = {img["path"] for img in self.state["images"].values()}
             next_id = 1 + max((i["id"] for i in self.state["images"].values()
                                if isinstance(i["id"], int)), default=0)
@@ -500,9 +500,9 @@ class Session:
         with self.lock:
             self._require_editable()
             if self.mode != targets.MODE_STANDALONE:
-                raise SessionError("Ziel kann in diesem Modus nicht geaendert werden")
+                raise SessionError("err_target_fixed")
             if name not in targets.standalone_names():
-                raise SessionError(f"unbekanntes Ziel: {name}")
+                raise SessionError("err_unknown_target", str(name))
             self.state["target"] = name
             self.save()
 
@@ -511,7 +511,7 @@ class Session:
         with self.lock:
             self._require_editable()
             if not ids:
-                raise SessionError("keine Bilder angegeben")
+                raise SessionError("err_no_images")
             imgs = [self.image(iid) for iid in ids]      # erst alle pruefen, dann aendern
             for img in imgs:
                 img["status"], img["error"] = "pending", None
@@ -543,21 +543,21 @@ class Session:
         with self.lock:
             self._require_editable()
             if not ids:
-                raise SessionError("keine Bilder angegeben")
+                raise SessionError("err_no_images")
             if "crop" in patch and patch["crop"] is not None:
                 patch = dict(patch, crop=clamp_crop(patch["crop"]))
             if patch.get("group") not in (None, *GROUPS):
-                raise SessionError("ungueltige Gruppe")
+                raise SessionError("err_bad_group")
             if patch.get("decision") not in (None, "accept", "skip"):
-                raise SessionError("ungueltige Entscheidung")
+                raise SessionError("err_bad_decision")
             if patch.get("straighten") is not None:
                 if patch["straighten"].get("deg") != "auto":     # "auto" = je Bild der gemessene Wert
                     try:
                         deg = float(patch["straighten"].get("deg"))
                     except (TypeError, ValueError):
-                        raise SessionError("straighten.deg muss eine Zahl sein")
+                        raise SessionError("err_deg_number")
                     if abs(deg) > MAX_STRAIGHTEN_DEG:
-                        raise SessionError(f"Winkel ausserhalb +/-{MAX_STRAIGHTEN_DEG:g} Grad")
+                        raise SessionError("err_deg_range", f"{MAX_STRAIGHTEN_DEG:g}")
                     patch = dict(patch, straighten={"deg": round(deg, 2)})
             op = {"ids": {}, "t": time.time()}
             for iid in ids:
@@ -615,7 +615,7 @@ class Session:
             size = ref.get("export_size")
             crop = self.effective_crop(ref)
             if not size or not crop:
-                raise SessionError("Referenzbild hat keinen Crop")
+                raise SessionError("err_ref_no_crop")
             W0, H0 = size
             rw, rh = (crop[2] - crop[0]) * W0, (crop[3] - crop[1]) * H0
             long_px, short_px = max(rw, rh), min(rw, rh)
@@ -680,13 +680,13 @@ class Session:
                 img = self.image(iid)
                 if r.get("error"):
                     img["status"] = "error"
-                    img["error"] = str(r["error"])
+                    img["error"] = r["error"]
                     continue
                 w, h = r["_img_w"], r["_img_h"]
                 img["export_size"] = [w, h]
                 if r.get("x") is None or not r.get("width"):
                     img["status"] = "error"
-                    img["error"] = "kein Rahmen erkannt"
+                    img["error"] = messages.msg("err_no_frame")
                     continue
                 img["detected"] = {
                     "crop": crop_from_pixels(r["x"], r["y"], r["width"],
@@ -719,7 +719,7 @@ class Session:
             for iid, r in results.items():
                 img = self.image(iid)
                 if r.get("error") or r.get("x") is None or not r.get("width"):
-                    img["proposal"] = {"error": str(r.get("error") or "kein Rahmen erkannt")}
+                    img["proposal"] = {"error": r.get("error") or messages.msg("err_no_frame")}
                     continue
                 w, h = r["_img_w"], r["_img_h"]
                 img["proposal"] = {
@@ -774,7 +774,7 @@ class Session:
                 for img in self.state["images"].values():
                     if img.get("status") == "pending":
                         img["status"] = "error"
-                        img["error"] = img.get("error") or "nicht analysiert"
+                        img["error"] = img.get("error") or messages.msg("err_not_analyzed")
                 self.state["phase"] = "reviewing"
                 self.save()
 
@@ -826,7 +826,7 @@ class Session:
         (targets/) wendet den Plan sofort an; darktable wartet auf "Plan anwenden"."""
         with self.lock:
             if self.phase != "reviewing":
-                raise SessionError("Fertig ist nur in der Pruefung moeglich", 409,
+                raise SessionError("err_finish_phase", status=409,
                                    phase=self.phase)
             entries, warnings = self.build_plan()
             plan = {
@@ -850,7 +850,7 @@ class Session:
         """Zurueck zur Pruefung: entsperrt, Revision + 1 (aus locked/applied/apply_failed)."""
         with self.lock:
             if self.phase not in REOPENABLE:
-                raise SessionError("nichts zum Wiederoeffnen", 409, phase=self.phase)
+                raise SessionError("err_nothing_reopen", status=409, phase=self.phase)
             old = self.revision
             for name in ("plan.json", "result.json"):
                 p = self.path(name)
@@ -922,7 +922,7 @@ class Session:
             report = target.apply(self, plan)
         except Exception as e:     # noqa: BLE001 - Fehler sichtbar machen, Sitzung bleibt bedienbar
             atomic_write_json(self.path("result.json"), {
-                "revision": self.revision, "status": "failed", "message": str(e), "images": {}})
+                "revision": self.revision, "status": "failed", "message": messages.of(e), "images": {}})
             self.state["phase"] = "apply_failed"
             self.save()
             return

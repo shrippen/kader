@@ -13,13 +13,14 @@
     rawtherapee   RawTherapee-Profil (.pp3): [Crop], ColorLabel
     darktable_xmp darktable-Sidecar (<datei>.xmp): Crop, Drehung, Farblabel ohne Plugin
 
-Ein lokaler Adapter liefert je Bild ``{"status": "ok|skipped|error", "message"?: str}`` oder
+Ein lokaler Adapter liefert je Bild ``{"status": "ok|skipped|error", "message"?: Meldung}`` (messages.py, auch als Liste) oder
 ``None`` (alle ok, keine Einzelmeldung). Wirft er, gilt der ganze Plan als fehlgeschlagen.
 """
 import os
 
 from ..export import is_raw
 from .. import pp3
+from ..messages import msg
 
 DARKTABLE = "darktable"
 REVIEWS = "reviews"
@@ -86,7 +87,7 @@ def get(name):
     t = all_targets().get(name)
     if t is None:
         from ..session import SessionError
-        raise SessionError(f"unbekanntes Ziel: {name}")
+        raise SessionError("err_unknown_target", str(name))
     return t
 
 
@@ -156,5 +157,5 @@ def file_action(entry, exists):
 
 def skip_message(entry):
     if entry.get("skip_reason") == "changed":
-        return "Datei seit der Analyse geaendert"
+        return msg("note_file_changed")
     return None

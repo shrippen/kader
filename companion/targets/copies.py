@@ -10,6 +10,7 @@ import re
 
 from . import Target, file_action, skip_message
 from .manifest import ensure_out, write_manifest
+from .. import messages
 from ..export import is_raw
 from ..session import crop_to_pixels
 
@@ -39,11 +40,11 @@ class CopiesTarget(Target):
                 continue
             if action == "remove":
                 os.remove(dst)
-                report[iid] = {"status": "skipped", "message": "Kopie entfernt"}
+                report[iid] = {"status": "skipped", "message": messages.msg("note_copy_removed")}
                 continue
             copies[iid] = rel
             if action == "keep":
-                report[iid] = {"status": "ok", "message": "unveraendert"}
+                report[iid] = {"status": "ok", "message": messages.msg("note_unchanged")}
                 continue
 
             src = session.export_path(img)
@@ -51,7 +52,7 @@ class CopiesTarget(Target):
                 note = write_copy(src, dst, e["crop"], e.get("angle"))
             except Exception as ex:      # noqa: BLE001 - je Bild melden
                 copies.pop(iid, None)
-                report[iid] = {"status": "error", "message": str(ex)}
+                report[iid] = {"status": "error", "message": messages.of(ex)}
                 continue
             report[iid] = {"status": "ok", **({"message": note} if note else {})}
 
@@ -89,10 +90,10 @@ def write_copy(src, dst, crop, angle=None):
     Rueckgabe: Hinweis oder None."""
     import cv2
     if not src or not os.path.exists(src):
-        raise RuntimeError("kein analysiertes Bild vorhanden")
+        raise messages.MessageError("err_no_analyzed")
     img = cv2.imread(src, cv2.IMREAD_ANYDEPTH | cv2.IMREAD_ANYCOLOR)    # wendet EXIF-Orientierung an
     if img is None:
-        raise RuntimeError("Bild nicht lesbar")
+        raise messages.MessageError("err_unreadable")
     if angle:
         img = rotate_expand(img, angle)
     h, w = img.shape[:2]
@@ -104,9 +105,9 @@ def write_copy(src, dst, crop, angle=None):
     tmp = dst + ".tmp" + ext
     if part.dtype.itemsize > 1:
         if not cv2.imwrite(tmp, part):
-            raise RuntimeError("Schreiben fehlgeschlagen")
+            raise messages.MessageError("err_write")
         os.replace(tmp, dst)
-        return "16 Bit: ohne ICC-Profil/EXIF"
+        return messages.msg("note_16bit")
     _save_8bit(part, src, tmp, ext)
     os.replace(tmp, dst)
     return None

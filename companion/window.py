@@ -9,7 +9,7 @@ import subprocess
 import sys
 import webbrowser
 
-from . import kante_tokens, programs
+from . import kante_tokens, messages, programs
 from .session import read_json
 
 POLL_MS = 500
@@ -316,7 +316,7 @@ class Window:
                              (snap["skipped"], "übersprungen", COL["red"] if snap["skipped"] else COL["fg3"]),
                              (snap["error"], "Fehler", COL["red"] if snap["error"] else COL["fg3"]),
                              (snap["total"], "gesamt", COL["fg0"])],
-                            snap.get("message") or ("Details in der Web-UI." if failed else ""),
+                            messages.text(snap.get("message"), "de") or ("Details in der Web-UI." if failed else ""),
                             COL["red"] if failed else COL["fg2"])
 
     # -- Aktionen -------------------------------------------------------------

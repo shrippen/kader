@@ -17,7 +17,7 @@ import unittest.mock
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from companion import converters, pp3, targets          # noqa: E402
+from companion import converters, messages, pp3, targets    # noqa: E402
 from companion import session as sess                   # noqa: E402
 from companion.__main__ import main, _find_standalone  # noqa: E402
 from companion.orientation import crop_to_stored, raw_orientation   # noqa: E402
@@ -154,7 +154,7 @@ class DiscoveryTest(Tmp):
         got = []
         with unittest.mock.patch("companion.converters.find_rawtherapee_cli", return_value=None):
             converters.export_many([(1, "a.nef", "o.jpg")], lambda *a: got.append(a), "rawtherapee")
-        self.assertEqual(got, [(1, None, "rawtherapee-cli nicht gefunden")])
+        self.assertEqual([(i, out, messages.text(err, "de")) for i, out, err in got], [(1, None, "rawtherapee-cli nicht gefunden")])
 
 
 def write_dng(path, gray, orientation=1):
@@ -322,7 +322,7 @@ class CopiesTest(Tmp):
 
         s.reopen()                                                     # nichts geaendert -> bleibt
         s.finish()
-        self.assertEqual(sess.read_json(s.path("result.json"))["images"]["1"]["message"], "unveraendert")
+        self.assertEqual(messages.text(sess.read_json(s.path("result.json"))["images"]["1"]["message"], "de"), "unverändert")
 
         s.reopen()                                                     # ueberspringen -> Kopie weg
         s.patch_images([1], {"decision": "skip"})
@@ -347,7 +347,7 @@ class CopiesTest(Tmp):
         s.finish()
         out = cv2.imread(os.path.join(s.out_dir, "F", "a.tif"), cv2.IMREAD_ANYDEPTH | cv2.IMREAD_ANYCOLOR)
         self.assertEqual(out.dtype, np.uint16)
-        self.assertIn("16 Bit", sess.read_json(s.path("result.json"))["images"]["1"]["message"])
+        self.assertIn("16 Bit", messages.text(sess.read_json(s.path("result.json"))["images"]["1"]["message"], "de"))
 
     def test_exif_orientation_matches_analysis_frame(self):
         p = self.image("F/a.jpg", orientation=6)                      # angezeigt: 200 x 400
@@ -421,7 +421,7 @@ class XmpTest(Tmp):
             f.write(b"neu")
         s.finish()
         res = sess.read_json(s.path("result.json"))["images"]["1"]
-        self.assertEqual((res["status"], res["message"]), ("skipped", "Datei seit der Analyse geaendert"))
+        self.assertEqual((res["status"], messages.text(res["message"], "de")), ("skipped", "Datei seit der Analyse geändert"))
         self.assertFalse(os.path.exists(os.path.join(self.tmp, "F", "a.xmp")))
 
     def test_new_sidecar_and_unknown_orientation(self):
@@ -431,7 +431,7 @@ class XmpTest(Tmp):
             s.finish()
         text = open(os.path.join(self.tmp, "F", "a.xmp"), encoding="utf-8").read()
         self.assertIn('crs:CropLeft="0.100000"', text)
-        self.assertIn("Orientierung unbekannt", sess.read_json(s.path("result.json"))["images"]["1"]["message"])
+        self.assertIn("Orientierung unbekannt", messages.text(sess.read_json(s.path("result.json"))["images"]["1"]["message"], "de"))
 
 
 class RawTherapeeTest(Tmp):
@@ -451,7 +451,7 @@ class RawTherapeeTest(Tmp):
         self.assertEqual(pp3.get_value(red_text, "General", "ColorLabel"), "1")
         self.assertIsNone(pp3.get_value(red_text, "Crop", "Enabled"))
         res = sess.read_json(s.path("result.json"))["images"]
-        self.assertIn("rawpy", res["1"]["message"])                  # Rahmen aus fremdem Export
+        self.assertIn("rawpy", messages.text(res["1"]["message"], "de"))                  # Rahmen aus fremdem Export
 
         s.reopen()
         s.patch_images([1], {"decision": "skip"})
@@ -545,7 +545,7 @@ class DarktableXmpTest(Tmp):
         self.assertNotIn("<darktable:history>", red_text)
         res = sess.read_json(s.path("result.json"))
         self.assertNotIn("message", res["images"]["1"])                  # darktable-Rahmen: kein Hinweis
-        self.assertIn("importieren", res["message"])
+        self.assertIn("importieren", messages.text(res["message"], "de"))
 
         s.reopen()                                                        # zurueck: Crop und Drehung aus
         s.patch_images([1], {"decision": "skip"})
@@ -568,7 +568,7 @@ class DarktableXmpTest(Tmp):
         self.assertIn('xmp:Rating="3"', text)
         self.assertIn('darktable:auto_presets_applied="1"', text)
         self.assertEqual(_dt_labels(text), [1, 3])                        # gelb statt rot, blau bleibt
-        self.assertIn("rawpy", sess.read_json(s.path("result.json"))["images"]["1"]["message"])
+        self.assertIn("rawpy", messages.text(sess.read_json(s.path("result.json"))["images"]["1"]["message"], "de"))
 
     def test_unknown_history_form_is_left_alone(self):
         raw = self.file("F/a.nef")
@@ -597,9 +597,9 @@ class DarktableXmpTest(Tmp):
         s = self.session("darktable_xmp", [(raw, 0.9, [3000, 2000]), (other, 0.9, [3000, 2000])])
         s.finish()
         res = sess.read_json(s.path("result.json"))
-        self.assertIn("schon in darktable importiert", res["images"]["1"]["message"])
+        self.assertIn("schon in darktable importiert", messages.text(res["images"]["1"]["message"], "de"))
         self.assertNotIn("message", res["images"]["2"])
-        self.assertIn("1 Bild ist schon in darktable importiert", res["message"])
+        self.assertIn("1 Bild ist schon in darktable importiert", messages.text(res["message"], "de"))
 
     def test_suggested_when_darktable_sidecars_exist(self):
         raw = self.file("F/a.nef")

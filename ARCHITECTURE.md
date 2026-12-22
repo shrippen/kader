@@ -28,6 +28,7 @@ through the Lua plug-in.
 | `companion/programs.py`, `export.py`, `converters.py`, `pp3.py` | The outside programs: finding them; turning RAW files into JPEG with darktable-cli, RawTherapee or rawpy. |
 | `companion/sources.py`, `thumbs.py`, `orientation.py` | What a folder contains; thumbnails and image sizes; how a file is stored rotated. |
 | `companion/targets/` | One file per output (copies, list, darktable, darktable sidecar, RawTherapee, XMP, reviews). |
+| `companion/messages.py`, `companion/static/messages.json` | What the server tells the user: key and arguments, the texts in English and German for the browser and Python. |
 | `companion/server.py`, `companion/static/` | The local HTTP API and the web interface in the browser (`api.js` is its one way to the server). `static/vendor/` is synced, never edited here. |
 | `companion/__main__.py`, `launcher.py`, `window.py`, `tui.py`, `kante_tokens.py` | Start of the companion: command line, the small start window, the terminal front, their colours (generated from Kante). |
 | `companion/dtplugin.py`, `dtconfig.py` | Installing the Lua plug-in into darktable; reading darktable's configuration. |

@@ -16,7 +16,7 @@ import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
-from . import programs
+from . import messages, programs
 
 RAW_EXTENSIONS = {
     ".nef", ".cr2", ".cr3", ".arw", ".raf", ".orf", ".rw2", ".dng",
@@ -77,7 +77,7 @@ def _up_to_date(out, sources):
 
 
 def export_one(dt_cli, raw, out, work_dir):
-    """Exportiert ein Raw nach ``out`` (JPEG, volle Aufloesung). Wirft RuntimeError."""
+    """Exportiert ein Raw nach ``out`` (JPEG, volle Aufloesung). Wirft MessageError."""
     os.makedirs(os.path.dirname(out), exist_ok=True)
     xmp = find_xmp(raw)
     if _up_to_date(out, [raw, xmp]):
@@ -111,9 +111,8 @@ def export_one(dt_cli, raw, out, work_dir):
             if cands:
                 os.replace(cands[0], out)
             else:
-                raise RuntimeError(
-                    f"darktable-cli Export fehlgeschlagen ({proc.returncode}): "
-                    f"{(proc.stderr or proc.stdout).strip()[-200:]}")
+                raise messages.MessageError("err_dt_failed", str(proc.returncode),
+                                            (proc.stderr or proc.stdout).strip()[-200:])
         return out
     finally:
         shutil.rmtree(cfg, ignore_errors=True)
@@ -125,7 +124,7 @@ def export_many(jobs, on_done, workers=4):
     dt_cli = find_darktable_cli()
     if not dt_cli:
         for iid, _, _ in jobs:
-            on_done(iid, None, "darktable-cli nicht gefunden")
+            on_done(iid, None, messages.msg("err_dt_missing"))
         return
     work = tempfile.mkdtemp(prefix="autocrop_export_")
     try:
@@ -138,6 +137,6 @@ def export_many(jobs, on_done, workers=4):
                     on_done(iid, fut.result(), None)
                 except Exception as e:  # noqa: BLE001 - je Bild melden, nicht abbrechen
                     print(f"WARN: Export {iid}: {e}", file=sys.stderr, flush=True)
-                    on_done(iid, None, str(e))
+                    on_done(iid, None, messages.of(e))
     finally:
         shutil.rmtree(work, ignore_errors=True)

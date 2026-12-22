@@ -42,12 +42,12 @@ def standalone_job(folder, films=None, settings=None):
     Ziel, Konverter und Ausgabeordner setzt der Aufrufer."""
     folder = os.path.abspath(folder)
     if not os.path.isdir(folder):
-        raise SessionError(f"Ordner nicht gefunden: {folder}", 404)
+        raise SessionError("err_no_folder", folder, status=404)
     paths = _drop_raw_twins(_images_in(folder, IMG_EXT + RAW_EXT))
     if films:
         paths = [p for p in paths if _film_matches(os.path.basename(os.path.dirname(p)), films)]
     if not paths:
-        raise SessionError(f"keine Bilder in {folder}", 404)
+        raise SessionError("err_no_pictures", folder, status=404)
     images = [{"id": i, "path": p, "film": os.path.basename(os.path.dirname(p))}
               for i, p in enumerate(paths, start=1)]
     return {"mode": "standalone", "folder": folder, "settings": settings or {}, "images": images}
@@ -64,7 +64,7 @@ def folder_job(folder, results=None, reviews=None, settings=None, films=None):
     manuellen Referenz-Crops und Problemmarkierungen."""
     folder = os.path.abspath(folder)
     if not os.path.isdir(folder):
-        raise SessionError(f"Ordner nicht gefunden: {folder}", 404)
+        raise SessionError("err_no_folder", folder, status=404)
     res_by_path = {}
     if results and os.path.exists(results):
         for r in read_json(results, []) or []:
@@ -85,7 +85,7 @@ def folder_job(folder, results=None, reviews=None, settings=None, films=None):
     if films:
         paths = [p for p in paths if _film_matches(os.path.basename(os.path.dirname(p)), films)]
         if not paths:
-            raise SessionError(f"keine Bilder fuer Rollen {films} in {folder}", 404)
+            raise SessionError("err_no_rolls", str(films), folder, status=404)
     for i, path in enumerate(paths, start=1):
         film = os.path.basename(os.path.dirname(path))
         item = {"id": i, "path": path, "film": film, "export": path}

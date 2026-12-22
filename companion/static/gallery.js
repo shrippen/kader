@@ -1,6 +1,6 @@
 // Galerie: drei Baender (Gruen/Gelb/Rot) mit Kacheln, Auswahl, Tastatur und Drag-and-drop.
 import { api, thumbUrl } from './api.js';
-import { T, S, esc } from './i18n.js';
+import { T, S, esc, msgHtml } from './i18n.js';
 import { store, byId, isEditable, selectedIds, sorted } from './store.js';
 import { guard, toast } from './ui.js';
 
@@ -51,6 +51,22 @@ function tileMarkup(img) {
     <span class="tile-meta"><span class="tile-name"></span><span class="tile-conf"></span><span class="tile-sub"></span><span class="tile-badges"></span></span>`;
 }
 
+// The error in both languages, else the method id. Ids (contour_adaptive_mean) wrap after an underscore,
+// not inside a word.
+function setSub(sub, img) {
+  if (img.status === 'error') {
+    sub.innerHTML = img.error ? msgHtml(img.error) : T('error_tile');
+    return;
+  }
+  sub.textContent = '';
+  (img.method || '').split('_').forEach((part, i) => {
+    if (i > 0) {
+      sub.append('_', document.createElement('wbr'));
+    }
+    sub.append(part);
+  });
+}
+
 function updateTile(el, img) {
   const sig = JSON.stringify([img.group, img.confidence, img.crop, img.decision, img.status, img.error,
     img.proposal && (img.proposal.crop || img.proposal.error), img.manual_crop, img.export_size,
@@ -86,16 +102,7 @@ function updateTile(el, img) {
   conf.innerHTML = img.status === 'error'
     ? `<svg viewBox="0 0 24 24">${ICON.red}</svg>–`
     : `<svg viewBox="0 0 24 24">${ICON[img.group]}</svg>${img.confidence == null ? '–' : img.confidence.toFixed(2)}`;
-  // Method ids (contour_adaptive_mean) wrap after an underscore, not inside a word.
-  const sub = el.querySelector('.tile-sub');
-  sub.textContent = '';
-  const subText = img.status === 'error' ? (img.error || S('error_tile')) : (img.method || '');
-  subText.split('_').forEach((part, i) => {
-    if (i > 0) {
-      sub.append('_', document.createElement('wbr'));
-    }
-    sub.append(part);
-  });
+  setSub(el.querySelector('.tile-sub'), img);
   const badges = [];
   if (img.manual_crop) badges.push(pill(T('manual'), 'hl'));
   if (img.proposal && img.proposal.crop) badges.push(pill(T('proposal'), 'hl'));

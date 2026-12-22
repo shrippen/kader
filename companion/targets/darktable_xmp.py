@@ -22,6 +22,8 @@ import xml.etree.ElementTree as ET
 
 from . import Target, skip_message
 from ..export import is_raw
+from .. import messages
+from ..messages import MessageError, msg
 
 NS_DT = "http://darktable.sf.net/"
 LABEL_CODES = {"red": 0, "yellow": 1, "green": 2}        # darktable: 3 blau, 4 lila bleiben
@@ -141,7 +143,7 @@ def update_xmp(text, steps, label):
     text = text or TEMPLATE
     m = _DESC.search(text)
     if not m:
-        raise ValueError("kein rdf:Description gefunden")
+        raise MessageError("err_no_desc")
     tag = m.group(0)
     if m.group(1):                                        # <rdf:Description .../> ohne Inhalt
         tag = tag[:-2].rstrip() + ">"
@@ -150,7 +152,7 @@ def update_xmp(text, steps, label):
     head, rest = text[:m.start()], text[m.end():]
     end = rest.find(_DESC_END)
     if end < 0:
-        raise ValueError("rdf:Description nicht geschlossen")
+        raise MessageError("err_desc_open")
     body, tail = rest[:end], rest[end:]
 
     if "xmlns:darktable=" not in tag and "xmlns:darktable=" not in head:
@@ -163,7 +165,7 @@ def update_xmp(text, steps, label):
     hm = _HISTORY.search(body)
     items = _LI.findall(hm.group(0)) if hm else []
     if hm and hm.group(0).count("<rdf:li") != len(items):
-        raise ValueError("History in unbekannter Form (nicht angefasst)")
+        raise MessageError("err_history_form")
     nums = [int(_attr(li, "darktable:num") or i) for i, li in enumerate(items)]
     try:
         hist_end = int(_attr(tag, "darktable:history_end"))
@@ -233,33 +235,30 @@ class DarktableXmpTarget(Target):
         if e.get("skip_reason"):
             return {"status": "skipped", "message": skip_message(e)}
         if not e.get("changed") and os.path.exists(side):
-            return {"status": "ok", "message": "unveraendert"}
+            return {"status": "ok", "message": msg("note_unchanged")}
 
         steps = history_steps(e)
         notes = []
         if not e["apply"] and e.get("was_applied"):
-            notes.append("Crop entfernt")
+            notes.append(msg("note_crop_removed"))
         if e["apply"] and is_raw(img["path"]) and session.converter_name not in (None, "darktable"):
-            notes.append(f"Rahmen aus {session.converter_name}-Export")
+            notes.append(msg("note_frame_from", session.converter_name))
         if img["path"] in self._imported:
-            notes.append("schon in darktable importiert")
+            notes.append(msg("note_imported"))
         try:
             write_sidecar(side, steps, e["label"])
-        except (OSError, ValueError, ET.ParseError) as ex:
-            return {"status": "error", "message": f"{os.path.basename(side)}: {ex}"}
+        except (OSError, ValueError, ET.ParseError, MessageError) as ex:
+            return {"status": "error", "message": msg("err_file", os.path.basename(side), messages.of(ex))}
         status = "ok" if e["apply"] else "skipped"
-        return {"status": status, **({"message": "; ".join(notes)} if notes else {})}
+        return {"status": status, **({"message": notes} if notes else {})}
 
     def summary_message(self, session, report):
         parts = []
         n = len(getattr(self, "_imported", ()))
         if n:
-            parts.append(f"{n} {'Bild ist' if n == 1 else 'Bilder sind'} schon in darktable importiert: "
-                         "darktable liest die neuen XMP-Dateien erst nach „Einstellungen → Speicher → beim "
-                         "Start nach aktualisierten XMP-Dateien suchen“ und einem Neustart.")
+            parts.append(msg("sum_imported_one" if n == 1 else "sum_imported_many", str(n)))
         if getattr(self, "_running", False):
-            parts.append("darktable läuft gerade und kann die XMP-Dateien mit seinem Stand überschreiben – "
-                         "darktable am besten vor „Fertig“ schließen.")
+            parts.append(msg("sum_dt_running"))
         if not parts:
-            parts.append("XMP-Dateien liegen neben den Bildern: den Ordner jetzt in darktable importieren.")
-        return " ".join(parts)
+            parts.append(msg("sum_xmp_import"))
+        return parts

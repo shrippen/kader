@@ -19,6 +19,7 @@ import os
 from . import Target, skip_message
 from .. import pp3
 from ..export import is_raw
+from ..messages import msg
 from ..session import crop_to_pixels
 from ..straight import crop_same_size
 
@@ -32,8 +33,7 @@ class RawTherapeeTarget(Target):
         return {str(e["id"]): self._one(session, e) for e in plan["images"]}
 
     def summary_message(self, session, report):
-        return ("Profile (.pp3) liegen neben den Bildern: den Ordner in RawTherapee öffnen, "
-                "es liest sie automatisch.")
+        return msg("sum_pp3")
 
     def _one(self, session, e):
         img = session.image(e["id"])
@@ -41,17 +41,17 @@ class RawTherapeeTarget(Target):
         if e.get("skip_reason"):
             return {"status": "skipped", "message": skip_message(e)}
         if not e.get("changed") and os.path.exists(side):
-            return {"status": "ok", "message": "unveraendert"}
+            return {"status": "ok", "message": msg("note_unchanged")}
 
         notes = []
         size = img.get("export_size")
         if e["apply"]:
             if not size:
-                return {"status": "error", "message": "Bildgroesse unbekannt"}
+                return {"status": "error", "message": msg("err_size_unknown")}
             if is_raw(img["path"]) and session.converter_name != "rawtherapee":
-                notes.append(f"Rahmen aus {session.converter_name}-Export")
+                notes.append(msg("note_frame_from", session.converter_name))
         elif e.get("was_applied"):
-            notes.append("Crop entfernt")
+            notes.append(msg("note_crop_removed"))
 
         try:
             text = ""
@@ -67,7 +67,7 @@ class RawTherapeeTarget(Target):
         except OSError as ex:
             return {"status": "error", "message": str(ex)}
         status = "ok" if e["apply"] else "skipped"
-        return {"status": status, **({"message": "; ".join(notes)} if notes else {})}
+        return {"status": status, **({"message": notes} if notes else {})}
 
 
 def _sections(e, size):
