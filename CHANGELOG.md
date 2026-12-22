@@ -15,7 +15,7 @@
   German. `KADER_LANG=de` or `en` sets the language.
 - Zoom in the crop editor: the mouse wheel zooms about the pointer up to 8×, `+`, `−` and `0` (whole picture) or the
   buttons above the picture work too. Move with the middle button, space and drag, or by dragging next to the crop.
-  Zoomed, the picture is loaded in full resolution and dragging the frame is correspondingly finer.
+  Zoomed, the picture is loaded in full resolution (up to 10,000 px) and dragging the frame is correspondingly finer.
 
 #### Fixed
 
@@ -41,7 +41,7 @@
   englisch. `KADER_LANG=de` oder `en` legt die Sprache fest.
 - Zoom im Crop-Editor: Das Mausrad vergrößert um den Zeiger bis 8×, auch mit `+`, `−` und `0` (ganzes Bild) oder den
   Knöpfen über dem Bild. Verschoben wird mit der mittleren Taste, Leertaste und Ziehen oder durch Ziehen neben dem
-  Crop. Gezoomt lädt das Bild in voller Auflösung, und das Ziehen am Rahmen ist entsprechend feiner.
+  Crop. Gezoomt lädt das Bild in voller Auflösung (bis 10.000 px), und das Ziehen am Rahmen ist entsprechend feiner.
 
 #### Behoben
 
