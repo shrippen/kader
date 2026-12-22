@@ -1,3 +1,5 @@
+import { loadMessages } from './api.js';
+
 // Jeder sichtbare Text existiert zweimal (EN/DE) als Elementpaar, wie im Designsystem
 // vorgesehen: CSS blendet je nach <html lang> die inaktive Sprache aus.
 const D = {
@@ -344,7 +346,7 @@ const D = {
 };
 
 // Texte der Server-Meldungen; dieselbe Datei liest companion/messages.py
-const MSG = await (await fetch('/static/messages.json')).json();
+const MSG = await loadMessages();
 
 const fmt = (s, args) => String(s).replace(/\{(\d+)\}/g, (_, i) => (args[i] ?? ''));
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) =>

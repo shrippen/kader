@@ -21,6 +21,8 @@ export async function api(method, path, body) {
   return data;
 }
 
+export const loadMessages = async () => (await fetch('/static/messages.json')).json();
+
 // Der Winkel steht nur im Link, damit der Browser-Cache nach dem Geradestellen nicht das alte Bild liefert;
 // gedreht wird serverseitig nach dem Sitzungszustand.
 let degOf = () => 0;

@@ -81,7 +81,7 @@ through the Lua plug-in.
 |---|---|
 | A change to how the frame is found | The file of its step in the detection, a test in `tests/`; then `tools/eval.py` on the test photos |
 | A new film format | The list of formats in the detection; the web interface gets it from there |
-| A new output | A file in `companion/targets/`, its entry in `companion/targets/__init__.py`, a test; its texts in both languages in `companion/static/i18n.js`, its limit in `companion/static/app.js` |
+| A new output | A file in `companion/targets/`, its entry in `companion/targets/__init__.py`, a test; its texts in both languages in `companion/static/i18n.js`, those it reports in `companion/static/messages.json`, its limit in `companion/static/app.js` |
 | A new way to convert RAW files | `companion/converters.py`, the program in `companion/programs.py` |
 | A new call of the web interface | `companion/server.py`, `companion/static/api.js`, the page's file in `static/` |
 | A new threshold or rating | Once in Python; `tools/calibrate.py` finds its value |

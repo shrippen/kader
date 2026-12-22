@@ -164,6 +164,14 @@ class SessionTest(unittest.TestCase):
         self.s.set_proposals({"1": {}})
         self.assertEqual(self.s.image(1)["proposal"]["error"]["key"], "err_no_frame")
 
+    def test_unreadable_picture_with_an_own_aspect_ratio(self):
+        from companion.detect import Analyzer
+        img = self.s.image(1)
+        with open(img["path"], "wb") as f:
+            f.write(b"kaputt")
+        Analyzer(self.s)._redetect([1], {"aspect_ratio": 1.5})
+        self.assertEqual(self.s.image(1)["proposal"]["error"], {"key": "err_unreadable", "args": []})
+
 
 class HttpTest(unittest.TestCase):
     def setUp(self):

@@ -384,6 +384,8 @@ class Analyzer:
                     path = futs[fut]
                     try:
                         results[paths[path]] = fut.result()
+                    except FileNotFoundError:       # so meldet die Erkennung ein unlesbares Bild
+                        results[paths[path]] = {"error": msg("err_unreadable")}
                     except Exception as e:      # noqa: BLE001
                         results[paths[path]] = {"error": str(e)}
         else:
