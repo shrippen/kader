@@ -1,6 +1,6 @@
 # Checks on every push: the unit and integration tests (tests/, with the Lua
-# stub of the darktable API) and the demo rolls (demo/). The browser smoke test (tests/ui_smoke.py)
-# needs Playwright and stays local.
+# stub of the darktable API), the demo rolls (demo/) and the browser smoke test (tests/ui_smoke.py)
+# on demo rolls. Real test photos stay local.
 #
 # Python container: a fixed Python, independent of the runner image.
 #
@@ -68,6 +68,12 @@ jobs:
         run: python -m unittest discover -s tests -v
       - name: Demo rolls
         run: python -m unittest discover -s demo -v
+      # Last: a failure above shows up before the browser is downloaded.
+      - name: Browser smoke test
+        run: |
+          pip install -q playwright
+          python -m playwright install --with-deps chromium > /dev/null
+          python tests/ui_smoke.py
 
   # Also runs when test failed or was cancelled, so Gitea never keeps a
   # stale "pending".
