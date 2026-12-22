@@ -20,7 +20,7 @@ korrigierst du die Vorschläge, sortiert nach Sicherheit (🟢 grün / 🟡 gelb
 |--------|-----------------|
 | **Kleinbild 135** (Standard) | 2:3 |
 | Mittelformat 6x6 | 1:1 |
-| Mittelformat 6x4.5 | 4:5 |
+| Mittelformat 6x4.5 | 3:4 |
 | Mittelformat 6x7 | 6:7 |
 | Mittelformat 6x9 | 2:3 |
 
@@ -285,7 +285,7 @@ Grenzen der Ziele (ehrlicher Stand):
 | Konverter | Programm | Bearbeitung fließt ein | Hinweis |
 |-----------|----------|------------------------|---------|
 | `darktable` | `darktable-cli` | XMP-Historie (`<Datei>.xmp`), Crop ausgeschaltet | wie im Plugin; getestet |
-| `rawtherapee` | `rawtherapee-cli` | Standardprofil + `<Datei>.pp3`, Crop ausgeschaltet | nicht getestet (kein RawTherapee in der Testumgebung) |
+| `rawtherapee` | `rawtherapee-cli` | Standardprofil + `<Datei>.pp3`, Crop ausgeschaltet | getestet mit RawTherapee 5.13 |
 | `rawpy` | Python-Paket `rawpy` (LibRaw) | keine (Kamera-Weißabgleich, nicht invertiert) | kein externes Programm; mit einer DNG getestet |
 
 `auto` wählt das Werkzeug, dessen Sidecars neben den RAWs liegen, sonst den ersten verfügbaren in der Reihenfolge der

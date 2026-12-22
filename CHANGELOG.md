@@ -2,16 +2,18 @@
 
 ## [Unreleased]
 
+## [0.6.0] — 2026-12-22
+
 ### English
+
+Straightened crops now arrive in Lightroom and RawTherapee too, you can zoom in the crop editor, and the start window
+and messages speak English.
 
 #### New
 
 - The targets `xmp` (Lightroom, Camera Raw) and `rawtherapee` carry the straightening angle over. Until now only the
   crop arrived, and a tilted frame stayed tilted. Checked with RawTherapee 5.10 and with darktable's Lightroom import;
-  not with Lightroom itself. An angle already set in a RawTherapee profile is replaced when Kader writes it. In a
-  session from an older version, press “Finish” again to add the angle: tilted pictures are then written again, and a
-  crop you changed in the other program since is lost; RAW files whose RawTherapee profile turns or corrects the
-  geometry of the picture are detected once more, and corrections you made to them in Kader are lost.
+  not with Lightroom itself. An angle already set in a RawTherapee profile is replaced when Kader writes it.
 - The start window, its dialogs and the terminal view (`--tui`) speak English on a system in another language than
   German. `KADER_LANG=de` or `en` sets the language.
 - Zoom in the crop editor: the mouse wheel zooms about the pointer up to 8×, `+`, `−` and `0` (whole picture) or the
@@ -35,20 +37,30 @@
   the files of the first target. Before, Kader called them unchanged and left the old crop in them.
 - In the English web UI, errors and the notes after “Finish” appear in English instead of German.
 - The darktable plug-in crops correctly in darktable up to 5.2 as well. It wrote a version of the crop settings only
-  darktable 5.4 and later understand: 4.6 left the crop out, 5.2 cut the picture down to a few pixels. If you use one
-  of these versions, install the plug-in again and start a new review for the pictures it has already cropped.
+  darktable 5.4 and later understand: 4.6 left the crop out, 5.2 cut the picture down to a few pixels.
+
+#### Note
+
+- darktable up to 5.2: install the plug-in again and start a new review for the pictures it has already cropped.
+- Sessions from an older version with the target `xmp` or `rawtherapee`: press “Finish” again to add the angle. Tilted
+  pictures are then written again; a crop you changed in the other program since is lost. If another target was
+  finished after that, every picture is written again.
+- Sessions from an older version whose RAW files were developed with RawTherapee: when you open them, pictures whose
+  RawTherapee profile turns them or corrects their geometry are detected once more, whatever the target. Corrections
+  you made to them in Kader are lost.
+
+All changes: https://github.com/shrippen/kader/compare/v0.5.1...v0.6.0
 
 ### Deutsch
+
+Das Geradestellen kommt jetzt auch in Lightroom und RawTherapee an, der Crop-Editor kann zoomen, und Startfenster und
+Meldungen gibt es auch auf Englisch.
 
 #### Neu
 
 - Die Ziele `xmp` (Lightroom, Camera Raw) und `rawtherapee` übernehmen den Winkel zum Geradestellen. Bisher kam nur
   der Crop an, ein schiefer Rahmen blieb schief. Geprüft mit RawTherapee 5.10 und mit darktables Lightroom-Import,
-  nicht mit Lightroom selbst. Ein Winkel, der schon im RawTherapee-Profil steht, wird beim Schreiben ersetzt. In einer
-  Sitzung aus einer älteren Version trägt ein erneutes „Fertig“ den Winkel nach: Schiefe Bilder werden dabei neu
-  geschrieben, und ein Crop, den du seither im anderen Programm geändert hast, geht verloren; RAWs, deren
-  RawTherapee-Profil das Bild dreht oder seine Geometrie korrigiert, werden noch einmal erkannt; deine Korrekturen an
-  ihnen in Kader gehen verloren.
+  nicht mit Lightroom selbst. Ein Winkel, der schon im RawTherapee-Profil steht, wird beim Schreiben ersetzt.
 - Startfenster, Dialoge und Terminal-Anzeige (`--tui`) sind auf einem System mit anderer Sprache als Deutsch englisch.
   `KADER_LANG=de` oder `en` legt die Sprache fest.
 - Zoom im Crop-Editor: Das Mausrad vergrößert um den Zeiger bis 8×, auch mit `+`, `−` und `0` (ganzes Bild) oder den
@@ -74,8 +86,17 @@
   erneuert. Bisher nannte Kader sie unverändert und ließ den alten Crop darin stehen.
 - In der englischen Web-Oberfläche erscheinen Fehler und die Hinweise nach „Fertig“ auf Englisch statt auf Deutsch.
 - Das darktable-Plugin schneidet auch in darktable bis 5.2 richtig zu. Es schrieb die Zuschnitt-Einstellungen in einer
-  Fassung, die erst darktable ab 5.4 versteht: 4.6 ließ den Zuschnitt weg, 5.2 schnitt auf wenige Pixel zu. Wer eine
-  dieser Versionen nutzt, installiert das Plugin neu und startet für schon zugeschnittene Bilder eine neue Prüfung.
+  Fassung, die erst darktable ab 5.4 versteht: 4.6 ließ den Zuschnitt weg, 5.2 schnitt auf wenige Pixel zu.
+
+#### Hinweis
+
+- darktable bis 5.2: Installiere das Plugin neu und starte für schon zugeschnittene Bilder eine neue Prüfung.
+- Sitzungen aus einer älteren Version mit dem Ziel `xmp` oder `rawtherapee`: Drücke noch einmal „Fertig“, damit der
+  Winkel dazukommt. Schiefe Bilder werden dabei neu geschrieben; ein Crop, den du seither im anderen Programm geändert
+  hast, geht verloren. War danach noch ein anderes Ziel fertig, werden alle Bilder neu geschrieben.
+- Sitzungen aus einer älteren Version, deren RAWs mit RawTherapee entwickelt wurden: Beim Öffnen werden Bilder, deren
+  RawTherapee-Profil sie dreht oder ihre Geometrie korrigiert, noch einmal erkannt, egal bei welchem Ziel. Deine
+  Korrekturen an ihnen in Kader gehen verloren.
 
 ## [0.5.1] — 2026-11-10
 
