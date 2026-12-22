@@ -148,8 +148,8 @@ def _ask_plugin():
     row.pack(fill="x")
     btn = {"font": (head, 12, "bold"), "relief": "flat", "bd": 0, "highlightthickness": 0,
            "padx": u * 2, "pady": u // 2, "cursor": "hand2"}
-    tk.Button(row, text=say("win_install"), command=lambda: pick("install"), bg=COL["aqua"],
-              fg=COL["bar"], activebackground=COL["aqua_h"], activeforeground=COL["bar"], **btn).pack(side="left")
+    tk.Button(row, text=say("win_install"), command=lambda: pick("install"), bg=COL["primary"],
+              fg=COL["bar"], activebackground=COL["primary_h"], activeforeground=COL["bar"], **btn).pack(side="left")
     for text, v in ((say("win_never"), "never"), (say("win_later"), "later")):
         wrap = tk.Frame(row, bg=COL["border"], padx=1, pady=1)
         tk.Button(wrap, text=text, command=lambda v=v: pick(v), bg=COL["bg"], fg=COL["fg1"],

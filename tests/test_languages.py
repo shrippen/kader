@@ -2,8 +2,10 @@
 
 Ausfuehren:  .venv/bin/python -m unittest tests.test_languages -v
 """
+import glob
 import io
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -177,6 +179,16 @@ class WindowTest(Fronts):
                 shown = self.labels(w.root)
             for word in words:
                 self.assertIn(word, shown, lang)
+
+
+class ColourTest(unittest.TestCase):
+    def test_dialogs_use_only_colours_that_exist(self):
+        """Ein fehlender Name bricht den Dialog ab, und _offer_plugin verschluckt den Fehler: er erschien nie."""
+        used = set()
+        for path in glob.glob(os.path.join(ROOT, "companion", "*.py")):
+            with open(path, encoding="utf-8") as f:
+                used |= set(re.findall(r'\bCOL\["(\w+)"\]', f.read()))
+        self.assertEqual(sorted(used - set(window.COL)), [])
 
 
 if __name__ == "__main__":
