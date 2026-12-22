@@ -35,7 +35,7 @@ sys.path.insert(0, PROJECT_DIR)
 
 import crop_rating                      # noqa: E402
 from companion import session as sess   # noqa: E402
-from crop_rating import EDGE_TOL_PX, EDGE_TOL_REF as REF_EDGE   # noqa: E402
+from crop_rating import EDGE_TOL_PX, EDGE_TOL_REF as REF_EDGE, T_GREEN, T_YELLOW, group_of   # noqa: E402
 
 PHASE_RANK = {"applied": 3, "locked": 2, "reviewing": 1}
 FACTORS = ["size_agree", "edge_score", "film_trust", "exposure_factor", "roll_factor"]
@@ -46,12 +46,7 @@ def auto_group(state, det):
     if not det:
         return "red"
     s = state.get("settings", {})
-    conf = det.get("confidence", 0.0)
-    if conf >= s.get("t_green", 0.5):
-        return "green"
-    if conf >= s.get("t_yellow", 0.3):
-        return "yellow"
-    return "red"
+    return group_of(det.get("confidence", 0.0), s.get("t_green", T_GREEN), s.get("t_yellow", T_YELLOW))
 
 
 def load_sessions(dirs):

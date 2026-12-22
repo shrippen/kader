@@ -185,8 +185,7 @@ def print_three_way(rows, t_green, t_yellow):
     cells = {("green", 1): 0, ("green", 0): 0, ("yellow", 1): 0,
              ("yellow", 0): 0, ("red", 1): 0, ("red", 0): 0}
     for r in ok:
-        band = ("green" if r["conf"] >= t_green
-                else "yellow" if r["conf"] >= t_yellow else "red")
+        band = crop_rating.group_of(r["conf"], t_green, t_yellow)
         cells[(band, int(is_hit(r)))] += 1
     print(f"\n=== 3-Wege  (gruen>={t_green:.2f}, gelb>={t_yellow:.2f}) ===")
     print(f"  {'Band':<8} {'Treffer':>8} {'Miss':>6}")
@@ -430,9 +429,9 @@ def main():
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--films", help="Kommaliste, z.B. '27,30' (Default: alle "
                                     "mit Referenz-Crops)")
-    ap.add_argument("--t-green", type=float, default=0.5,
+    ap.add_argument("--t-green", type=float, default=crop_rating.T_GREEN,
                     help="Schwelle gruen (Default 0.5 = Produktion)")
-    ap.add_argument("--t-yellow", type=float, default=0.30,
+    ap.add_argument("--t-yellow", type=float, default=crop_rating.T_YELLOW,
                     help="Schwelle gelb (Default 0.3 = Produktion)")
     ap.add_argument("--target", type=float, default=0.98,
                     help="Ziel-Precision fuer gruen bei LOFO/Split (Default 0.98)")

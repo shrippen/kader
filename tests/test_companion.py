@@ -864,13 +864,12 @@ class LuaBridgeTest(unittest.TestCase):
             f.write(f'#!/bin/sh\necho "$1" >> {self.opened}\n')
         os.chmod(os.path.join(self.bin, "xdg-open"), 0o755)
 
-    def run_lua(self, action, locale=None, **extra):
+    def run_lua(self, action, locale=None, script=os.path.join(ROOT, "kader.lua"), **extra):
         env = dict(os.environ, KADER_CACHE=self.root, HARNESS_IMAGES=self.images, **extra,
                    **({"HARNESS_LOCALE": locale} if locale else {}),
                    HOME=self.tmp, PATH=self.bin + os.pathsep + os.environ["PATH"])
         os.makedirs(os.path.join(self.tmp, ".cache", "darktable"), exist_ok=True)
-        p = subprocess.run([LUA, os.path.join(ROOT, "tests", "lua_harness.lua"),
-                            os.path.join(ROOT, "kader.lua"), action],
+        p = subprocess.run([LUA, os.path.join(ROOT, "tests", "lua_harness.lua"), script, action],
                            env=env, capture_output=True, text=True, timeout=90)
         self.assertEqual(p.returncode, 0, p.stderr)
         return json.loads(p.stdout.strip().splitlines()[-1])

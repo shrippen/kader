@@ -35,6 +35,8 @@ from collections import defaultdict
 
 PROJECT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, PROJECT_DIR)
+from crop_rating import T_GREEN, T_YELLOW      # noqa: E402
+
 LABELS = os.path.join(PROJECT_DIR, "review_data", "darktable_crops.json")
 REVIEWS = os.path.join(PROJECT_DIR, "review_data", "reviews.json")
 
@@ -69,8 +71,8 @@ def main():
     ap.add_argument("--rolls", nargs="*", help="nur diese Rollen (Ordnernamen in Testphotos/)")
     ap.add_argument("--no-rotated", action="store_true", help="Bilder mit Drehung (ashift) auslassen")
     ap.add_argument("--no-complex", action="store_true", help="Bilder mit Perspektive/Shear in ashift auslassen")
-    ap.add_argument("--t-green", type=float, default=0.5)
-    ap.add_argument("--t-yellow", type=float, default=0.30)
+    ap.add_argument("--t-green", type=float, default=T_GREEN)
+    ap.add_argument("--t-yellow", type=float, default=T_YELLOW)
     ap.add_argument("--target", type=float, default=0.98)
     ap.add_argument("--single", action="store_true", help="jede Rolle einzeln durch die Pipeline schicken (ohne Cross-Film-Abgleich)")
     ap.add_argument("--json", help="Pipeline-Rohdaten hierhin schreiben")

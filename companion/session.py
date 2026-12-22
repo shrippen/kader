@@ -43,8 +43,8 @@ GROUPS = ("green", "yellow", "red")
 
 DEFAULT_SETTINGS = {
     "format": "35mm",          # Fallback-Format der Erkennung
-    "t_green": 0.5,            # ab hier gruen
-    "t_yellow": 0.3,           # ab hier gelb, darunter rot
+    "t_green": crop_rating.T_GREEN,      # ab hier gruen
+    "t_yellow": crop_rating.T_YELLOW,    # ab hier gelb, darunter rot
 }
 
 
@@ -369,12 +369,7 @@ class Session:
         if not det:
             return "red"
         s = self.state["settings"]
-        conf = det.get("confidence", 0.0)
-        if conf >= s["t_green"]:
-            return "green"
-        if conf >= s["t_yellow"]:
-            return "yellow"
-        return "red"
+        return crop_rating.group_of(det.get("confidence", 0.0), s["t_green"], s["t_yellow"])
 
     def will_apply(self, img):
         """Wird der Crop geschrieben? (skip / ungeprueftes Rot / vom Ziel nicht unterstuetzt: nein)"""
@@ -402,6 +397,7 @@ class Session:
             "confidence": det.get("confidence"),
             "method": det.get("method"), "reasons": det.get("reasons", []),
             "conf_parts": det.get("conf_parts"),
+            "conf_part_groups": crop_rating.factor_groups(det.get("conf_parts")),
             "skew": skew.public(det.get("skew"), self.straight_deg(img)),
             "detected_crop": self.detected_crop(img),
             "straighten": self.straight_deg(img),

@@ -210,7 +210,7 @@ function confPartsHtml(img) {
     const v = cp[k];
     const weak = k === weakest && vals.length > 1;
     return `<div class="progress"><div class="progress-head"><span>${T('cp_' + k)}${weak ? ` · ${T('cp_weakest')}` : ''}</span><span>${v.toFixed(2)}</span></div>
-      <div class="progress-bar"><i data-label="${v >= 0.7 ? 'green' : v >= 0.4 ? 'yellow' : 'red'}" style="--p:${Math.round(clamp(v) * 100)}%"></i></div></div>`;
+      <div class="progress-bar"><i data-label="${img.conf_part_groups[k]}" style="--p:${Math.round(clamp(v) * 100)}%"></i></div></div>`;
   }).join('');
   return `<div><div class="h-label" role="heading" aria-level="3">${T('conf_parts')}</div><div class="cp">${rows}</div><p class="field-hint">${T(edges ? 'conf_edges_h' : 'conf_parts_h')}</p></div>`;
 }

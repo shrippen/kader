@@ -20,6 +20,8 @@ from concurrent.futures import ProcessPoolExecutor, as_completed
 import cv2
 import numpy as np
 
+from crop_rating import T_GREEN, group_of
+
 try:
     import film_scale
 except ImportError:  # alte Installation ohne film_scale.py: Erkennung laeuft ohne Massstab
@@ -2236,13 +2238,7 @@ def _run_batch_pipeline(image_paths, t_yellow, t_green, debug, default_format):
         for r in results:
             if r.get("x") is None or r.get("width") is None:
                 continue
-            conf = r.get("confidence", 0.0)
-            if conf >= t_green:
-                band = "green"
-            elif conf >= t_yellow:
-                band = "yellow"
-            else:
-                band = "red"
+            band = r["band"] = group_of(r.get("confidence", 0.0), t_green, t_yellow)
             if band == "red":
                 existing.pop(r["filename"], None)
                 n_red += 1
@@ -2316,7 +2312,7 @@ def main():
     # Nur im --batch-Modus relevant: zweite (obere) Schwelle fuer die
     # gruen/gelb/rot-Queue-Einstufung (--confidence-threshold ist dort die
     # gelb/rot-Grenze). Default ebenfalls aus tools/calibrate.py.
-    parser.add_argument("--t-green", type=float, default=0.5)
+    parser.add_argument("--t-green", type=float, default=T_GREEN)
     parser.add_argument("--debug", action="store_true")
     parser.add_argument("--output", "-o", help="Debug-Visualisierung speichern")
     parser.add_argument("--dump-candidates", action="store_true",

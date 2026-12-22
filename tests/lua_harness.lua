@@ -125,7 +125,7 @@ if action == "exit" then
   os.exit(0)
 end
 local wanted = ({ apply = "Plan anwenden", open = "Prüfung öffnen", start = "Review starten",
-                  stop = "Server stoppen", reset = "Crop & Farben zuruecksetzen" })[action]
+                  stop = "Server stoppen", reset = "Crop & Farben zuruecksetzen", detect = "Detect & Queue" })[action]
 local button
 for _, w in ipairs(registry) do
   if w.kind == "button" and w.label == wanted then button = w end

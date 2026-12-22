@@ -8,7 +8,7 @@ batch_test.py	main	ccn=40 length=142
 companion/__main__.py	_open	ccn=23
 companion/dtconfig.py	imported	nesting=5
 companion/server.py	_api	ccn=53 length=100
-companion/session.py	-	lines=1039
+companion/session.py	-	lines=1035
 companion/session.py	patch_images	ccn=30 nesting=5
 companion/sources.py	folder_job	ccn=33
 companion/static/app.js	onAction	ccn=16
@@ -28,13 +28,13 @@ film_analysis.py	analyze_film	ccn=27 length=89
 film_scale.py	measure_roll_pitch	ccn=18
 frame_edges.py	detect	ccn=37
 frame_edges.py	roll_size	ccn=19
-kader.lua	-	lines=1546
-kader.lua	check_batch	ccn=32 length=113
+kader.lua	-	lines=1531
+kader.lua	check_batch	ccn=31 length=111
 kader.lua	companion_apply	ccn=38 length=105
-kader.lua	detect_and_queue	length=103
-kader.py	-	lines=2425
+kader.lua	detect_and_queue	length=101
+kader.py	-	lines=2421
 kader.py	_resolve_format	ccn=16
-kader.py	_run_batch_pipeline	length=89
+kader.py	_run_batch_pipeline	length=83
 kader.py	apply_film_consensus	ccn=93 length=352
 kader.py	compute_batch	ccn=42 length=159
 kader.py	find_best_crop	length=128
@@ -45,7 +45,7 @@ kader.py	measure_skew	ccn=25
 kader.py	refine_to_image_content	ccn=47 length=207 nesting=6
 kader.py	score_candidate	ccn=18 length=92
 review_gui.py	_build_ui	length=139
-tests/test_companion.py	-	lines=1148
+tests/test_companion.py	-	lines=1147
 tests/test_standalone.py	-	lines=1050
 tests/ui_smoke.py	main	ccn=44 length=217
 tools/build_feedback_gt.py	build	ccn=16
