@@ -227,6 +227,12 @@ def _known_cost(sizes, known):
     return np.minimum(KNOWN_WEIGHT * ((sizes / known - 1) / KNOWN_TOL) ** 2, KNOWN_MAX)
 
 
+def is_known(info, res, known):
+    """Trifft die gemessene Rollengroesse das Vorwissen? Dann ist sie auch ohne Massstab bestaetigt."""
+    sizes, long_side = (info["long_px"], info["short_px"]), max(res["img_w"], res["img_h"])
+    return bool(known) and all(abs(px / (part * long_side) - 1) <= KNOWN_TOL for px, part in zip(sizes, known))
+
+
 def _size_costs(ws, hs, name, mm_px, known, long_side):
     """Abzug je Groesse (lang, kurz): Abstand vom Nennmass (3:2 mit Massstab) oder von bekannten Rollen."""
     if mm_px and name == "3:2":

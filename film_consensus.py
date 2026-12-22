@@ -7,8 +7,7 @@ damit verschwinden die Totalausfaelle (halber Frame, Nachbarframe).
     rohe Boxen je Bild
       1  roll_sizes      Groesse je Rolle, Rollen gleichen Formats gruppiert
       2  use_scale       gemessener Perforationstakt ersetzt die Groesse
-      3  clamp_to_known  zu grosse Rollen auf das Mass bekannter Rollen derselben Kamera, sonst
-         clamp_to_pool   auf das Mass der anderen Rollen
+      3  clamp_to_pool   zu grosse Rollen auf das Mass der anderen Rollen
       4  start_boxes     Groesse, Ausrichtung und Lage je Bild
       5  fit_boxes       an die Kanten im Bild einpassen, danach rate_image: Konfidenz und Gruende
 
@@ -140,7 +139,7 @@ def _long_short(r):
     return max(w, h), min(w, h)
 
 
-def roll_sizes(results, film_scales, known):
+def roll_sizes(results, film_scales):
     """Rohe Konsens-Groesse je Rolle: {rolle: werte}. Zu kleine Rollen ohne Takt fehlen."""
     by_film = defaultdict(list)
     for r in results:
@@ -150,8 +149,8 @@ def roll_sizes(results, film_scales, known):
 
     rolls = {}
     for film, rs in by_film.items():
-        # mit Perforationstakt oder bekannter Groesse genuegt auch ein Bild
-        if len(rs) < MIN_ROLL and film not in known and not scale_accepted(film_scales.get(film), len(rs)):
+        # mit Perforationstakt genuegt auch ein Bild
+        if len(rs) < MIN_ROLL and not scale_accepted(film_scales.get(film), len(rs)):
             continue
 
         # Lange/kurze Kante getrennt: eine Rolle kann Hoch- UND Querformat
@@ -163,7 +162,7 @@ def roll_sizes(results, film_scales, known):
             "rs": rs, "n": len(rs), "longs": longs, "shorts": shorts,
             "long_px": long_px, "short_px": short_px,
             "raw_long_px": long_px, "raw_short_px": short_px,
-            "bucket_aspect": max(aspect, 1.0 / aspect), "phys": None, "known": known.get(film),
+            "bucket_aspect": max(aspect, 1.0 / aspect), "phys": None,
         }
     _group_formats(rolls)
     return rolls
@@ -210,21 +209,6 @@ def use_scale(rolls, film_scales, resolve_format, report):
 
 # ─── 3: Abgleich mit den anderen Rollen ───────────────────────────────────────
 
-def clamp_to_known(rolls, report):
-    """Rollen ohne Takt nach oben deckeln: auf das Mass fertig gepruefter Rollen derselben Kamera
-    (companion/known_rolls.py). Zu wenige Bilder fuer einen Median: das bekannte Mass gilt ganz."""
-    for film, roll in rolls.items():
-        if roll["phys"] or not roll["known"]:
-            continue
-        first = roll["rs"][0]
-        image = max(first["_img_w"], first["_img_h"])
-        for side, part in zip(("long", "short"), roll["known"]):
-            size, limit = roll[side + "_px"], part * image
-            if size > limit * CLAMP_TOL or roll["n"] < MIN_ROLL:
-                report(f"BATCHINFO known_size film={film!r} {side} {size:.0f}->{limit:.0f}")
-                roll[side + "_px"] = limit
-
-
 def clamp_to_pool(rolls, report):
     """Rollen ohne Takt nach oben deckeln: auf das Mass der uebrigen Rollen desselben Formats.
 
@@ -234,8 +218,8 @@ def clamp_to_pool(rolls, report):
     statt Bildrand). Ein kleinerer eigener Wert bleibt: Fehldetektionen verkleinern typischerweise, das faengt schon
     _cluster_center() ab."""
     for film, roll in rolls.items():
-        if roll["phys"] or roll["known"]:
-            continue                    # Groesse steht aus der Physik oder aus bekannten Rollen fest
+        if roll["phys"]:
+            continue                    # Groesse steht aus der Physik fest
         pool = {f: other for f, other in rolls.items() if f != film and other["bucket"] == roll["bucket"]}
         support = sum(other["n"] for other in pool.values())
         if support < MIN_POOL_SUPPORT:
@@ -464,15 +448,13 @@ def rate_image(p):
                       int(roll["mad_short"])))
 
 
-def apply(results, film_scales, fit, resolve_format, report, known=None):
+def apply(results, film_scales, fit, resolve_format, report):
     """Alle Schritte; aendert ``results``. Bilder zu kleiner Rollen bleiben, wie sie sind.
 
     fit(items)                                   [(datei, x, y, w, h)] -> [(x, y, w, h, kantenschaerfe)]
-    resolve_format(rs, mm_px, aspect, long_px)   -> ("3:2" | "square", Begruendung)
-    known    {rolle: (lange, kurze Kante) als Anteil der langen Bildkante}"""
-    rolls = roll_sizes(results, film_scales, known or {})
+    resolve_format(rs, mm_px, aspect, long_px)   -> ("3:2" | "square", Begruendung)"""
+    rolls = roll_sizes(results, film_scales)
     use_scale(rolls, film_scales, resolve_format, report)
-    clamp_to_known(rolls, report)
     clamp_to_pool(rolls, report)
     plans = start_boxes(rolls)
     if not plans:

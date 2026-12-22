@@ -2,6 +2,7 @@
 
 Ausfuehren:  .venv/bin/python -m unittest discover -s tests -v
 """
+import json
 import os
 import shutil
 import sys
@@ -15,10 +16,11 @@ from PIL import Image
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-import film_consensus                                   # noqa: E402
 import frame_edges                                      # noqa: E402
+import kader                                            # noqa: E402
 from companion import detect, known_rolls               # noqa: E402
 from companion import session as sess                   # noqa: E402
+from tests.test_frame_edges import FRAME_H, FRAME_W, IMG_W, _Rolls, scan   # noqa: E402
 
 SIZE = (600, 400)
 CROP = (0.05, 0.05, 0.95, 0.95)                         # 540 x 360 px = 0.9 und 0.6 der langen Kante
@@ -60,7 +62,7 @@ class KnownRollsTest(unittest.TestCase):
 
     def suggest(self, **kw):
         s = self.session("Neu", **kw)
-        return known_rolls.suggest(s, list(s.state["images"].values()), FMT)
+        return known_rolls.suggest(s, list(s.state["images"].values()))
 
     def test_two_rolls_that_agree_give_the_size(self):
         self.finish("A")
@@ -80,7 +82,8 @@ class KnownRollsTest(unittest.TestCase):
         self.assertIsNone(self.suggest(camera=None))
         self.assertIsNone(self.suggest(size=(1200, 800)))
         s = self.session("C")
-        self.assertIsNone(known_rolls.suggest(s, list(s.state["images"].values()), "6x6"))
+        paths = {img["path"]: img["id"] for img in s.state["images"].values()}
+        self.assertEqual(detect.Analyzer(s)._known_sizes(paths, "6x6"), {})
 
     def test_rolls_that_disagree_give_nothing(self):
         self.finish("A")
@@ -109,6 +112,36 @@ class KnownRollsTest(unittest.TestCase):
         known_rolls.remember(s)
         self.assertEqual(len(known_rolls._load()), 1)
 
+    def test_the_same_folder_is_one_roll_in_every_session(self):
+        self.finish("A")
+        self.finish("A")
+        self.assertEqual(len(known_rolls._load()), 1)
+
+    def test_finishing_again_without_crops_forgets_the_roll(self):
+        s = self.finish("A")
+        s.patch_images([1, 2, 3], {"decision": "skip"})
+        known_rolls.remember(s)
+        self.assertEqual(known_rolls._load(), [])
+
+    def test_a_changed_distance_ends_the_old_size_at_once(self):
+        for film in "ABCDE":
+            self.finish(film)
+        self.finish("F", crops=((0.1, 0.1, 0.9, 0.9),) * 3)
+        self.assertIsNone(self.suggest())
+
+    def test_nothing_here_stops_done_or_the_analysis(self):
+        for broken in ([1], [{}], [{"roll": "x"}], {"a": 1}):
+            os.makedirs(os.path.dirname(known_rolls.path()), exist_ok=True)
+            with open(known_rolls.path(), "w", encoding="utf-8") as f:
+                json.dump(broken, f)
+            self.assertIsNone(self.suggest(), broken)
+            self.finish("A")
+
+    def test_huge_picture_gives_nothing(self):
+        with unittest.mock.patch.object(Image, "MAX_IMAGE_PIXELS", 1000):      # wirft ab dem Doppelten
+            self.finish("A")
+            self.assertIsNone(self.suggest())
+
     def test_no_names_are_kept(self):
         self.finish("Urlaub 1998")
         with open(known_rolls.path(), encoding="utf-8") as f:
@@ -134,6 +167,25 @@ class KnownRollsTest(unittest.TestCase):
         self.assertEqual(runner._known_sizes(paths, FMT), {"Neu": (0.9, 0.6)})
 
 
+class WeakRollTest(_Rolls):
+    """Schwache Rolle ohne Takt: bestaetigt das Vorwissen ihre Groesse, gilt die Kantenmessung."""
+
+    def methods(self, factor):
+        crop = [(side - 2 * kader.EDGES_INSET * FRAME_W) / IMG_W * factor for side in (FRAME_W, FRAME_H)]
+        paths = self.write([scan(110, 80, 1)])
+        with unittest.mock.patch.object(kader, "EDGES_MIN_ROLL", 9.0), \
+                unittest.mock.patch.dict(kader.SCALE_CFG, enabled=False):
+            out = kader.compute_batch(paths, 0.3, False, FMT, report=lambda msg: None, known={"Rolle": crop})
+        return [r["method"] == "frame_edges" for r in out["results"]]
+
+    def test_confirmed_size_counts(self):
+        self.assertEqual(self.methods(1.0), [True])
+
+    def test_other_size_does_not(self):
+        self.assertEqual(self.methods(0.94), [False])
+        self.assertEqual(self.methods(1.06), [False])
+
+
 class RollSizeTest(unittest.TestCase):
     """Zwei gleich starke Kantenpaare: das Vorwissen entscheidet; eine klare Kante schlaegt es."""
 
@@ -155,28 +207,6 @@ class RollSizeTest(unittest.TestCase):
 
     def test_clear_edges_win(self):
         self.assertEqual(self.size(((900, 600, 0.3), (780, 520, 0.6)), known=(0.9, 0.6)), (780, 520))
-
-
-class ConsensusTest(unittest.TestCase):
-    def roll(self, n, long_px, phys=None):
-        return {"rs": [{"_img_w": 1000, "_img_h": 700}], "n": n, "long_px": long_px, "short_px": long_px / 1.5,
-                "phys": phys, "known": (0.9, 0.6)}
-
-    def clamped(self, roll):
-        film_consensus.clamp_to_known({"A": roll}, lambda msg: None)
-        return roll["long_px"], roll["short_px"]
-
-    def test_too_large_is_clamped(self):
-        self.assertEqual(self.clamped(self.roll(8, 960)), (900, 600))
-
-    def test_smaller_stays(self):
-        self.assertEqual(self.clamped(self.roll(8, 840)), (840, 560))
-
-    def test_short_roll_takes_the_known_size(self):
-        self.assertEqual(self.clamped(self.roll(1, 600)), (900, 600))
-
-    def test_the_perforation_wins(self):
-        self.assertEqual(self.clamped(self.roll(8, 960, phys={"score": 0.9})), (960, 640))
 
 
 if __name__ == "__main__":

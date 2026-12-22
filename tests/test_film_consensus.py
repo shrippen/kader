@@ -38,19 +38,19 @@ def keep(items):
 
 class SizeTest(unittest.TestCase):
     def test_wrong_detections_do_not_move_the_size(self):
-        rolls = fc.roll_sizes(film("A", 5) + film("A", 3, (1200, 1500)), {}, {})
+        rolls = fc.roll_sizes(film("A", 5) + film("A", 3, (1200, 1500)), {})
         self.assertEqual((rolls["A"]["long_px"], rolls["A"]["short_px"]), FRAME)
 
     def test_two_pictures_are_no_roll_without_a_measured_scale(self):
-        self.assertEqual(fc.roll_sizes(film("A", 2), {}, {}), {})
+        self.assertEqual(fc.roll_sizes(film("A", 2), {}), {})
 
     def test_rolls_of_one_format_share_a_group(self):
-        rolls = fc.roll_sizes(film("A", 3) + film("B", 3, (2400, 1560)) + film("6x6", 3, (1500, 1500)), {}, {})
+        rolls = fc.roll_sizes(film("A", 3) + film("B", 3, (2400, 1560)) + film("6x6", 3, (1500, 1500)), {})
         self.assertEqual(rolls["A"]["bucket"], rolls["B"]["bucket"])
         self.assertNotEqual(rolls["A"]["bucket"], rolls["6x6"]["bucket"])
 
     def test_measured_scale_sets_the_size(self):
-        rolls = fc.roll_sizes(film("A", 9), {"A": TAKT}, {})
+        rolls = fc.roll_sizes(film("A", 9), {"A": TAKT})
         fc.use_scale(rolls, {"A": TAKT}, lambda *a: ("3:2", "Test"), silent)
         mm_px = 0.1 * W / fc.PITCH_MM
         long_mm, short_mm = fc.SCALE_CFG["crop_mm"]
@@ -60,7 +60,7 @@ class SizeTest(unittest.TestCase):
 
 class ClampTest(unittest.TestCase):
     def clamped(self, others, size=(2640, 1760)):
-        rolls = fc.roll_sizes(film("A", 5, size) + film("B", others), {}, {})
+        rolls = fc.roll_sizes(film("A", 5, size) + film("B", others), {})
         fc.clamp_to_pool(rolls, silent)
         return rolls["A"]["long_px"], rolls["A"]["short_px"]
 
@@ -76,7 +76,7 @@ class ClampTest(unittest.TestCase):
 
 class PlaceTest(unittest.TestCase):
     def boxes(self, results):
-        return {p["r"]["input_file"]: p["box"] for p in fc.start_boxes(fc.roll_sizes(results, {}, {}))}
+        return {p["r"]["input_file"]: p["box"] for p in fc.start_boxes(fc.roll_sizes(results, {}))}
 
     def test_half_a_frame_gets_the_usual_size_and_place(self):
         half = picture("A", 9, (1100, 1600), at=(100, 200))

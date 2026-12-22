@@ -98,11 +98,12 @@ Die Rolle liefert auch hier Größe und Maßstab für alle ihre Bilder. Im Crop-
 
 ### Bekannte Rollen
 
-Mit „Fertig“ merkt sich Kader je Rolle die Rahmengröße als Anteil der Bildkante, dazu Kamera, Bildgröße und Format.
+Mit „Fertig“ merkt sich Kader je Kleinbild-Rolle die Rahmengröße als Anteil der Bildkante, dazu Kamera und Bildgröße.
 Sind sich die letzten Rollen derselben Kamera einig (mindestens zwei, höchstens 3 % Abstand), hilft diese Größe bei
-neuen Rollen, deren Perforation keinen Maßstab liefert, vor allem bei kurzen oder unterbelichteten. Klare Kanten im
-Bild gehen vor. Änderst du den Abstand der Kamera, gilt das Vorwissen erst wieder, wenn die letzten fünf Rollen
-mehrheitlich zusammenpassen.
+neuen Rollen, deren Perforation keinen Maßstab liefert, vor allem bei kurzen oder unterbelichteten: Sie entscheidet
+zwischen ähnlich starken Kanten, und eine schwach gemessene Größe gilt, wenn sie mit ihr übereinstimmt. Klare Kanten
+gehen vor. Änderst du den Abstand der Kamera, ruht das Vorwissen ab der ersten fertigen Rolle im neuen Abstand, bis sich
+die letzten Rollen wieder einig sind.
 
 Die Datei `known_rolls.json` bleibt auf deinem Rechner (Linux `~/.config/kader/`, Windows `%APPDATA%\kader\`) und
 enthält weder Datei- noch Ordnernamen; löschen setzt das Vorwissen zurück. Ohne Kamera in den Bilddaten (so bei RAWs,

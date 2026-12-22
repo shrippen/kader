@@ -16,7 +16,7 @@
 - Zoom in the crop editor: the mouse wheel zooms about the pointer up to 8×, `+`, `−` and `0` (whole picture) or the
   buttons above the picture work too. Move with the middle button, space and drag, or by dragging next to the crop.
   Zoomed, the picture is loaded in full resolution (up to 10,000 px) and dragging the frame is correspondingly finer.
-- Kader remembers the frame size of rolls you finish. If the last rolls of a camera agree, the size helps with new
+- Kader remembers the frame size of 35 mm rolls you finish. If the last rolls of a camera agree, the size helps with new
   rolls that show no usable perforation, above all short or underexposed ones. It is kept on your computer only,
   without file or folder names; the README says where. The darktable plug-in's own detection does not use it.
 
@@ -47,7 +47,7 @@
 - Zoom im Crop-Editor: Das Mausrad vergrößert um den Zeiger bis 8×, auch mit `+`, `−` und `0` (ganzes Bild) oder den
   Knöpfen über dem Bild. Verschoben wird mit der mittleren Taste, Leertaste und Ziehen oder durch Ziehen neben dem
   Crop. Gezoomt lädt das Bild in voller Auflösung (bis 10.000 px), und das Ziehen am Rahmen ist entsprechend feiner.
-- Kader merkt sich die Rahmengröße von Rollen, die du mit „Fertig“ abschließt. Sind sich die letzten Rollen einer
+- Kader merkt sich die Rahmengröße von Kleinbild-Rollen, die du mit „Fertig“ abschließt. Sind sich die letzten Rollen einer
   Kamera einig, hilft die Größe bei neuen Rollen ohne brauchbare Perforation, vor allem bei kurzen oder
   unterbelichteten. Sie bleibt auf deinem Rechner, ohne Datei- oder Ordnernamen; wo, steht im README. Die Erkennung
   direkt aus dem darktable-Plugin nutzt sie nicht.

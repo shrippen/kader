@@ -319,10 +319,12 @@ class Analyzer:
 
     def _known_sizes(self, paths, fmt):
         """Vorwissen je Rolle, wie ``compute_batch`` sie nennt (Ordner der Bilder). paths: {erkennungsbild: id}"""
+        if fmt != known_rolls.FORMAT:
+            return {}
         rolls = collections.defaultdict(list)
         for path, iid in paths.items():
             rolls[os.path.basename(os.path.dirname(path))].append(self.session.image(iid))
-        sizes = {roll: known_rolls.suggest(self.session, images, fmt) for roll, images in rolls.items()}
+        sizes = {roll: known_rolls.suggest(self.session, images) for roll, images in rolls.items()}
         return {roll: size for roll, size in sizes.items() if size}
 
     def _batch(self, paths, fmt, units):

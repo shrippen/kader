@@ -1382,7 +1382,7 @@ def _consensus_worker(item):
     return _refine_box(g, x, y, w, h)
 
 
-def apply_film_consensus(results, load_paths, report=None, film_scales=None, known=None):
+def apply_film_consensus(results, load_paths, report=None, film_scales=None):
     """Fixiert die Crop-Groesse je Rolle und loest je Bild nur noch die Lage (film_consensus.py)."""
     def fit(items):
         # Teure lokale Einpassung (Bildladen + Kantensuche), parallel ueber alle Bilder
@@ -1393,7 +1393,7 @@ def apply_film_consensus(results, load_paths, report=None, film_scales=None, kno
     def resolve_format(rs, mm_px, aspect, raw_long_px):
         return _resolve_format(rs, load_paths, mm_px, aspect, SCALE_CFG, raw_long_px)
 
-    film_consensus.apply(results, film_scales or {}, fit, resolve_format, report or (lambda msg: None), known)
+    film_consensus.apply(results, film_scales or {}, fit, resolve_format, report or (lambda msg: None))
 
 
 # ─── Rahmenkanten je Rolle (frame_edges.py) ───────────────────────────────────
@@ -1403,7 +1403,7 @@ def apply_film_consensus(results, load_paths, report=None, film_scales=None, kno
 # 70 % bzw. 79 %. Die Konfidenz ist die schwaechste der vier Kanten: eine ungesehene Kante genuegt fuer einen
 # verschobenen Crop (Vergleich mit Mittelwerten je Achse: AUC 0,93 gegen 0,85).
 EDGES_FORMAT = "35mm"
-EDGES_MIN_ROLL = 0.3                # ohne Massstab: Rollen mit schwaecherer Evidenz gehen an die Kandidaten-Strategien
+EDGES_MIN_ROLL = 0.3                # ohne Massstab und Vorwissen: Rollen mit schwaecherer Evidenz gehen an die Kandidaten-Strategien
 EDGES_INSET = 0.005                 # Crop liegt um diesen Anteil der langen Rahmenkante innerhalb der Kante (9 px bei
                                     # 1820 px): die Handcrops liegen im Median 2 px weiter aussen, die darktable-Crops
                                     # 10 px weiter innen als die Kante; mit 9 px bleibt kein Filmrand im Crop
@@ -1413,8 +1413,7 @@ EDGE_PARTS = ("edge_left", "edge_top", "edge_right", "edge_bottom")
 
 def _edge_result(film, path, res, info):
     """Ergebnis eines Bildes aus der Rahmenkanten-Erkennung im Format der Batch-Ausgabe."""
-    inset = EDGES_INSET * info["long_px"]
-    x, y, w, h = frame_edges.inset_box(res, inset)
+    x, y, w, h = frame_edges.inset_box(res, EDGES_INSET * info["long_px"])
     edges = res["edges"]
     weakest = min(range(4), key=lambda i: edges[i])
     aspect = info["W"] / max(info["H"], 1)
@@ -1459,15 +1458,16 @@ def _edges_pass(paths_by_film, load_paths, film_scales, report, tick, known=None
         back.update(zip(loads, paths))
         rolls[film] = (loads, pitch)
 
+    known = {film: frame_edges.outset_size(size, EDGES_INSET) for film, size in (known or {}).items()}
     n = sum(len(v[0]) for v in rolls.values())
     report(f"BATCHINFO frame_edges={n}")
     with _process_pool(n) as ex:
-        found = frame_edges.detect(rolls, lambda fn, items: ex.map(fn, items, chunksize=1), tick,
-                                   {film: frame_edges.outset_size(size, EDGES_INSET) for film, size in (known or {}).items()})
+        found = frame_edges.detect(rolls, lambda fn, items: ex.map(fn, items, chunksize=1), tick, known)
 
     results, aspects = {}, {}
     for film, (res, info) in found.items():
-        if not info.get("mm_px") and max(info["score_w"], info["score_h"]) < EDGES_MIN_ROLL:
+        if (not info.get("mm_px") and max(info["score_w"], info["score_h"]) < EDGES_MIN_ROLL
+                and not frame_edges.is_known(info, res[0], known.get(film))):
             report(f"BATCHINFO frame_edges film={film!r} zu wenig Evidenz "
                    f"({info['score_w']:.2f}/{info['score_h']:.2f}) -> Kandidaten-Strategien")
             continue
@@ -1487,8 +1487,8 @@ def compute_batch(image_paths, confidence_threshold, debug, default_format,
     Ohne Seiteneffekte (keine Queue, kein stdout). ``report(msg)`` erhaelt
     Fortschritts-/Info-Zeilen; Default schreibt sie nach stderr, wie es das
     Lua-Backend erwartet. RAWs wandelt der Aufrufer vorher um: ``load_paths`` nennt je Original das lesbare Bild,
-    ``done`` seine schon gemeldeten Schritte, ``known`` je Rolle die Groesse bekannter Rollen
-    (companion/known_rolls.py). Liefert ``{"film_aspects": {film: {...}}, "results": [...]}``.
+    ``done`` seine schon gemeldeten Schritte, ``known`` je Rolle die Groesse bekannter
+    Rollen fuer die Rahmenkanten (companion/known_rolls.py). Liefert ``{"film_aspects": {film: {...}}, "results": [...]}``.
     """
     import statistics as st
     from collections import defaultdict
@@ -1608,7 +1608,7 @@ def compute_batch(image_paths, confidence_threshold, debug, default_format,
     # Annahme: ein Ordner = eine Filmrolle, gleiche Kamera/Abstand -> die
     # Crop-Groesse (lange/kurze Kante) ist ueber die Rolle nahezu konstant
     # (gemessen: MAD ~10px). Der robuste Median ueberlebt >50% Fehldetektion.
-    apply_film_consensus(old_results, load_paths, report=report, film_scales=film_scales, known=known)
+    apply_film_consensus(old_results, load_paths, report=report, film_scales=film_scales)
     results.extend(old_results)
 
     for r in results:
