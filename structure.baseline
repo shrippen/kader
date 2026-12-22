@@ -19,7 +19,7 @@ companion/static/editor.js	onKey	ccn=26
 companion/static/editor.js	renderSide	ccn=19
 companion/static/editor.js	skewHtml	ccn=18
 companion/static/gallery.js	onGlobalKey	ccn=26
-companion/static/gallery.js	updateTile	ccn=28
+companion/static/gallery.js	updateTile	ccn=25
 companion/static/ui.js	guard	nesting=5
 companion/targets/darktable_xmp.py	update_xmp	ccn=33
 companion/window.py	snapshot	ccn=16
@@ -32,11 +32,11 @@ kader.lua	-	lines=1531
 kader.lua	check_batch	ccn=31 length=111
 kader.lua	companion_apply	ccn=38 length=105
 kader.lua	detect_and_queue	length=101
-kader.py	-	lines=2421
+kader.py	-	lines=2347
 kader.py	_resolve_format	ccn=16
 kader.py	_run_batch_pipeline	length=83
 kader.py	apply_film_consensus	ccn=93 length=352
-kader.py	compute_batch	ccn=42 length=159
+kader.py	compute_batch	ccn=37 length=136
 kader.py	find_best_crop	length=128
 kader.py	main	length=122
 kader.py	measure_crop_evidence	ccn=18 length=83

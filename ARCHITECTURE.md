@@ -93,8 +93,6 @@ through the Lua plug-in.
 
 - An older way of working lies beside the real one: batch script, film analysis, Tk
   interface, two analysis scripts, their result files (`AUDIT.md`, finding 2).
-- Converting RAW files with darktable-cli is built twice, in the detection and in
-  the companion, with two lists of endings (`AUDIT.md`, finding 3).
 - `companion/session.py` holds state, crop arithmetic and file helpers; the targets
   import it and it imports them (`AUDIT.md`, finding 4).
 - `kader.py` holds nearly the whole detection in over 2400 lines; the companion calls its

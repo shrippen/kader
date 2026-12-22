@@ -94,9 +94,10 @@ def export_one(dt_cli, raw, out, work_dir):
             with open(xcopy, "w", encoding="utf-8") as f:
                 f.write(stripped)
             cmd.append(xcopy)
-        # KEIN --library (siehe kader.export_raws_via_darktable):
-        # sonst wuerde der Standard-Modulstapel statt der echten Historie
-        # verwendet. write_sidecar_files=never schuetzt vor jedem Schreiben.
+        # KEIN --library: darktable-cli liest die Historie dann aus dieser (leeren) Datenbank statt
+        # aus der XMP und entwickelt mit dem Standard-Modulstapel. Mit write_sidecar_files=on import
+        # in der darktablerc schriebe es den sogar in die echte XMP und ueberschriebe die Bearbeitung;
+        # write_sidecar_files=never schuetzt vor jedem Schreiben.
         cmd += [out, "--out-ext", "jpg", "--core",
                 "--conf", "write_sidecar_files=never",
                 "--conf", f"plugins/imageio/format/jpeg/quality={JPEG_QUALITY}"]

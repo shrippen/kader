@@ -6,10 +6,8 @@ und liefert die Crop-Koordinaten als JSON aus.
 """
 
 import argparse
-import glob
+import itertools
 import json
-import shutil
-import subprocess
 import sys
 import os
 import math
@@ -51,89 +49,9 @@ def load_image(path: str) -> np.ndarray:
     return img
 
 
-RAW_EXTENSIONS = {
-    ".nef", ".cr2", ".cr3", ".arw", ".raf", ".orf", ".rw2", ".dng",
-    ".pef", ".srw", ".erf", ".kdc", ".3fr", ".mos", ".iiq", ".x3f",
-}
-
 # Erkennung laeuft auf verkleinerten Kopien (getesteter Bereich ~1-2 MP),
 # Koordinaten werden exakt auf die Aufloesung des Originals zurueckgerechnet
 DETECT_MAX_PIXELS = 2_600_000
-
-
-def find_darktable_cli():
-    """Pfad zu darktable-cli (RAW-Entwicklung mit darktable selbst)."""
-    exe = shutil.which("darktable-cli")
-    if exe:
-        return exe
-    for cand in ("/usr/bin/darktable-cli", "/usr/local/bin/darktable-cli"):
-        if os.path.exists(cand):
-            return cand
-    return None
-
-
-def export_raws_via_darktable(dt_cli, raw_paths, export_dir, total_units):
-    """Konvertiert RAW-Bilder mit darktable-cli in JPEGs (lesbar fuer cv2).
-
-    darktable-cli wendet vorhandene XMP-Entwicklungen an, das exportierte
-    Bild entspricht damit dem Stand in darktable. Jeder Aufruf bekommt eine
-    eigene temporaere Library und kollidiert nicht mit der laufenden
-    darktable-Instanz. Liefert Mapping {original: export_jpeg} zurueck.
-    """
-    from concurrent.futures import ThreadPoolExecutor, as_completed
-
-    def convert(path):
-        base = os.path.splitext(os.path.basename(path))[0]
-        out = os.path.join(export_dir, base + "_conv.jpg")
-        cfg = out + ".cfg"  # eigenes Config-Verzeichnis -> eigene library.db,
-        env = dict(os.environ)  # kollidiert nicht mit der laufenden GUI
-        env["XDG_CONFIG_HOME"] = cfg
-        # WICHTIG: KEIN --library hier. --library laesst darktable-cli laut
-        # "--help" die History aus der (hier leeren, frisch erzeugten)
-        # Library-DB lesen STATT aus dem XMP-Sidecar - das Bild wird dann mit
-        # dem darktable-Standard-Modulstapel importiert, nicht mit dem
-        # tatsaechlichen Bearbeitungsstand (z.B. Negadoctor). Schlimmer: die
-        # lokale darktablerc hat write_sidecar_files=on import, d.h. der
-        # Import in die frische Library loest einen Sidecar-Schreibvorgang
-        # aus, der genau diesen (falschen) Standard-Stapel in die ECHTE
-        # <raw>.xmp neben der Originaldatei zurueckschreibt und damit
-        # vorhandene manuelle Bearbeitungen ueberschreibt. Ohne --library
-        # liest darktable-cli stattdessen ganz normal die vorhandene
-        # Sidecar-XMP (das war ohnehin die Absicht laut Docstring oben).
-        # --conf write_sidecar_files=never verhindert zusaetzlich JEDEN
-        # Schreibvorgang durch diesen Wegwerf-Export, als Sicherheitsnetz
-        # falls doch einmal ein "Import" in der isolierten Library passiert.
-        cmd = [dt_cli, path, out,
-               "--out-ext", "jpg",
-               "--core", "--conf", "write_sidecar_files=never"]
-        proc = subprocess.run(cmd, stdout=subprocess.PIPE,
-                              stderr=subprocess.PIPE, text=True, env=env)
-        if not os.path.exists(out):
-            # darktable-cli haengt bei manchen Konfigurationen einen Suffix an
-            cands = sorted(glob.glob(os.path.join(
-                export_dir, base + "_conv*.jpg")))
-            if cands:
-                return path, cands[0]
-            raise RuntimeError(
-                f"darktable-cli Export fehlgeschlagen ({proc.returncode}): "
-                f"{(proc.stderr or proc.stdout).strip()[-200:]}")
-        return path, out
-
-    mapping = {}
-    done = 0
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        futures = {pool.submit(convert, p): p for p in raw_paths}
-        for fut in as_completed(futures):
-            path = futures[fut]
-            try:
-                orig, conv = fut.result()
-                mapping[orig] = conv
-            except Exception as e:
-                print(f"WARN: {path}: {e}", file=sys.stderr, flush=True)
-            done += 1
-            print(f"PROGRESS {done}/{total_units}",
-                  file=sys.stderr, flush=True)
-    return mapping
 
 
 def _prepare_detect_gray(img):
@@ -2044,13 +1962,14 @@ def _edges_pass(paths_by_film, load_paths, film_scales, report, tick):
 
 
 def compute_batch(image_paths, confidence_threshold, debug, default_format,
-                  report=None):
+                  report=None, load_paths=None, done=0):
     """Reine Rechen-Pipeline: Massstab -> Rahmenkanten je Rolle; was dort nicht aufgeht, laeuft ueber
     Pass A -> Film-Aspect -> Pass B -> Film-Konsens.
 
     Ohne Seiteneffekte (keine Queue, kein stdout). ``report(msg)`` erhaelt
     Fortschritts-/Info-Zeilen; Default schreibt sie nach stderr, wie es das
-    Lua-Backend erwartet. Liefert
+    Lua-Backend erwartet. RAWs wandelt der Aufrufer vorher um: ``load_paths`` nennt
+    je Original das lesbare Bild, ``done`` seine schon gemeldeten Schritte. Liefert
     ``{"film_aspects": {film: {...}}, "results": [...]}``.
     """
     import statistics as st
@@ -2060,31 +1979,11 @@ def compute_batch(image_paths, confidence_threshold, debug, default_format,
         def report(msg):
             print(msg, file=sys.stderr, flush=True)
 
-    # RAW-Vorkonvertierung mit darktable-cli (kein zusaetzliches Python-Paket)
-    raw_paths = [p for p in image_paths
-                 if os.path.splitext(p)[1].lower() in RAW_EXTENSIONS]
-    n_export = 0
-    export_dir = None
-    load_paths = {}
-    if raw_paths:
-        dt_cli = find_darktable_cli()
-        if dt_cli:
-            n_export = len(raw_paths)
-            export_dir = tempfile.mkdtemp(prefix="autocrop_dt_")
-        else:
-            report("WARN: RAW-Dateien vorhanden, aber darktable-cli nicht "
-                   "im PATH gefunden")
+    # Fortschritt fuer den Darktable-Lua-Job (stderr -> io.popen-Pipe): zwei Durchlaeufe je Bild
+    load_paths = load_paths or {}
+    total_units = done + 2 * max(len(image_paths), 1)
 
-    # Fortschritt fuer Darktable-Lua-Job (stderr -> io.popen-Pipe):
-    # RAW-Export + zwei Durchlaeufe je Bild
-    total_units = 2 * max(len(image_paths), 1) + n_export
-
-    if export_dir:
-        report(f"BATCHINFO raw_export={n_export}")
-        load_paths = export_raws_via_darktable(
-            dt_cli, raw_paths, export_dir, total_units)
-
-    progress = {"done": n_export}
+    progress = {"done": done}
 
     def tick():
         # Rollen, die beide Wege durchlaufen, zaehlen nicht doppelt
@@ -2197,11 +2096,38 @@ def compute_batch(image_paths, confidence_threshold, debug, default_format,
     for r in results:
         r["needs_review"] = r["confidence"] < confidence_threshold
 
-    # Temporaere darktable-Exporte aufraeumen
-    if export_dir:
-        shutil.rmtree(export_dir, ignore_errors=True)
-
     return {"film_aspects": film_aspects, "film_scales": film_scales, "results": results}
+
+
+def _convert_raws(image_paths, folder):
+    """Entwickelt die RAWs nach ``folder``. Liefert ({original: jpeg}, Zahl der RAWs)."""
+    from companion import export, messages
+
+    raws = [p for p in image_paths if export.is_raw(p)]
+    if not raws:
+        return {}, 0
+    total = len(raws) + 2 * len(image_paths)
+    converted = {}
+    finished = itertools.count(1)
+    print(f"BATCHINFO raw_export={len(raws)}", file=sys.stderr, flush=True)
+
+    def on_done(path, out, error):
+        if error:
+            print(f"WARN: {path}: {messages.text(error, 'de')}", file=sys.stderr, flush=True)
+        else:
+            converted[os.path.abspath(path)] = out
+        print(f"PROGRESS {next(finished)}/{total}", file=sys.stderr, flush=True)
+
+    # laufende Nummer im Namen: Kameras zaehlen je Film neu, IMG_1 gibt es in jeder Rolle
+    export.export_many([(p, p, os.path.join(folder, export.export_name(os.path.splitext(os.path.basename(p))[0], i)))
+                        for i, p in enumerate(raws)], on_done)
+    return converted, len(raws)
+
+
+def _compute_with_raws(image_paths, *settings):
+    with tempfile.TemporaryDirectory(prefix="autocrop_dt_") as folder:
+        load_paths, done = _convert_raws(image_paths, folder)
+        return compute_batch(image_paths, *settings, load_paths=load_paths, done=done)
 
 
 def _run_batch_pipeline(image_paths, t_yellow, t_green, debug, default_format):
@@ -2218,7 +2144,7 @@ def _run_batch_pipeline(image_paths, t_yellow, t_green, debug, default_format):
     # PID fuer den Abbruch-Knopf im Lua-Backend (kill -TERM <pid>)
     print(f"BATCHINFO pid={os.getpid()}", file=sys.stderr, flush=True)
 
-    batch = compute_batch(image_paths, t_yellow, debug, default_format)
+    batch = _compute_with_raws(image_paths, t_yellow, debug, default_format)
     results = batch["results"]
     film_aspects = batch["film_aspects"]
 
