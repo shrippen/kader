@@ -95,8 +95,6 @@ through the Lua plug-in.
 
 ## Known deviations
 
-- An older way of working lies beside the real one: batch script, film analysis, Tk
-  interface, two analysis scripts, their result files (`AUDIT.md`, finding 2).
 - `kader.py` holds nearly the whole detection in about 1900 lines; the companion calls its
   private helpers (`AUDIT.md`, finding 5).
 - The batch run with the plug-in's protocol stands inside `kader.py`, among the

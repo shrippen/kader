@@ -432,7 +432,7 @@ Das ist das Ziel `reviews`. In der Web-UI zeigt der **Referenz-Test**, wie viele
 Kante) von deiner Referenz liegen (gesamt und je Gruppe), und Kacheln tragen die Marke *Treffer*/*Abweichung*
 (sortierbar nach Abweichung). Korrigiere falsche Crops im Editor oder bestätige richtige mit **Akzeptieren** (Taste `A`;
 nur akzeptieren, was du gesehen hast). **Fertig** schreibt Korrekturen und bestätigte Crops nach `review_data/reviews.json`
-(`git diff` zeigt die Änderungen). Danach messen: `tools/eval.py`. Das alte Tk-GUI läuft nur noch als `./start_review_gui.sh --tk`.
+(`git diff` zeigt die Änderungen). Danach messen: `tools/eval.py`.
 
 Messen und kalibrieren (Roadmap): `tools/eval.py` (Trefferquote, Leave-One-Film-Out, Tuning/Holdout), `tools/calibrate.py --loo --from-json <eval.json>` (Formelvergleich), `tools/signal_probe.py` (Trennschärfe einzelner Signale), `tools/build_feedback_gt.py` (Companion-Sitzungen als Referenzen; die Bilder bleiben lokal).
 Feedback auswerten (Roadmap Phase 5): `.venv/bin/python tools/feedback_report.py` (vor dem Aufräumen nach 14 Tagen).
