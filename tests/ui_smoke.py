@@ -386,6 +386,47 @@ def check_zoom_pan(ui):
     assert image_state(pg, ui.drag_id)["crop"] == crop, "Verschieben hat den Crop geaendert"
 
 
+def check_zoom_locked(ui):
+    """Waehrend eine Maustaste gedrueckt ist, aendern Tasten den Zoom nicht: das Ziehen rechnet mit der alten Groesse."""
+    pg = ui.pg
+    width = rect(pg, "#ed-frame")["width"]
+    handle = center(rect(pg, "#ed-crop .handle[data-h='se']"))
+    for button, key in (("left", "+"), ("middle", "0")):
+        pg.mouse.move(handle[0], handle[1])
+        pg.mouse.down(button=button)
+        pg.keyboard.press(key)
+        pg.mouse.up(button=button)
+        assert rect(pg, "#ed-frame")["width"] == width, f"{key} zoomt bei gedrueckter Taste ({button})"
+
+
+def check_zoom_wheel_back(ui):
+    """Das Rad fuehrt genau zum ganzen Bild zurueck; dort verschiebt die mittlere Taste nichts."""
+    pg = ui.pg
+    pg.keyboard.press("0")
+    pg.mouse.move(*center(rect(pg, "#ed-crop")))
+    for delta in [-100] * 6 + [100] * 6:
+        pg.mouse.wheel(0, delta)
+    pg.wait_for_timeout(200)
+    assert not pg.locator("#ed-stage.is-zoomed").count(), "Rundungsfehler: das Rad fuehrt nicht zum ganzen Bild"
+    crop = image_state(pg, ui.drag_id)["crop"]
+    drag(pg, center(rect(pg, "#ed-crop")), -30, -20, "middle")
+    pg.wait_for_timeout(600)
+    assert image_state(pg, ui.drag_id)["crop"] == crop, "mittlere Taste verschiebt den Crop"
+
+
+def check_angle_sent_once(ui):
+    """Der Editor war schon mehrmals offen; eine Eingabe schickt trotzdem eine Anfrage."""
+    pg, sent = ui.pg, []
+    pg.on("request", lambda r: sent.append(r.url) if r.method == "PATCH" else None)
+    for deg in ("2", "0"):
+        sent.clear()
+        pg.locator("#ed-side [data-deg]").first.fill(deg)
+        pg.keyboard.press("Tab")
+        pg.wait_for_timeout(600)
+        assert len(sent) == 1, f"{len(sent)} Anfragen fuer eine Eingabe"
+    pg.evaluate("document.activeElement.blur()")
+
+
 def check_zoom_reset(ui):
     """0, Tasten, Knoepfe und Bildwechsel."""
     pg = ui.pg
@@ -471,7 +512,8 @@ def check_theme_and_quit(ui):
 
 
 STEPS = (check_gallery, check_keys_and_drag, check_accept, check_editor_open, check_editor_side,
-         check_crop_drag, check_zoom_in, check_zoom_edit, check_zoom_pan, check_zoom_reset, check_lock, check_reopen, check_theme_and_quit)
+         check_crop_drag, check_zoom_in, check_zoom_edit, check_zoom_pan, check_zoom_locked, check_zoom_wheel_back, check_angle_sent_once,
+         check_zoom_reset, check_lock, check_reopen, check_theme_and_quit)
 
 
 def run_browser(ui, chromium):

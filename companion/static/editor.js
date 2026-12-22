@@ -6,6 +6,7 @@ import { guard, toast } from './ui.js';
 import { zoomControls, initZoom, disposeZoom, resetZoom, zoomStep, placeFrame, startPan, showImage } from './zoom.js';
 
 const MIN = 0.02;
+const BUTTON_LEFT = 0;
 const HANDLES = ['nw', 'n', 'ne', 'w', 'e', 'sw', 's', 'se'];
 const CAND_COLORS = ['blue', 'purple', 'aqua', 'green', 'red'];
 let hooks = { refresh: async () => {}, onClose: () => {} };
@@ -147,13 +148,7 @@ function build() {
   const image = el().querySelector('#ed-img');
   image.addEventListener('load', layout);
   el().addEventListener('click', onClick);
-  el().addEventListener('change', (e) => {
-    const inp = e.target.closest('[data-deg]');
-    if (!inp) return;
-    const v = parseFloat(inp.value);
-    if (Number.isFinite(v) && Math.abs(v) <= 10) patch({ straighten: v === 0 ? null : { deg: v } });
-    else toast(T('skew_range'), 'error');
-  });
+  el().addEventListener('change', onChange);        // benannt: build() laeuft je Oeffnen, angehaengt wird nur einmal
   const stage = el().querySelector('#ed-stage');
   initZoom(stage, { source: shown, relayout: layout });
   showImage();
@@ -439,8 +434,16 @@ export function dragCrop(mode, c0, dx, dy, rho, W, H) {
   return [clamp(l), clamp(t), clamp(r), clamp(b)];
 }
 
+function onChange(e) {
+  const inp = e.target.closest('[data-deg]');
+  if (!inp) return;
+  const v = parseFloat(inp.value);
+  if (Number.isFinite(v) && Math.abs(v) <= 10) patch({ straighten: v === 0 ? null : { deg: v } });
+  else toast(T('skew_range'), 'error');
+}
+
 function onDown(e) {
-  if (!ed || startPan(e) || !isEditable()) return;
+  if (!ed || startPan(e) || e.button !== BUTTON_LEFT || !isEditable()) return;
   const h = e.target.closest('.handle');
   const box = e.target.closest('.cropbox');
   if (!h && !box) return;

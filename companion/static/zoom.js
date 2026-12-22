@@ -17,6 +17,7 @@ const KEY_STEP = 1.25;                // je Taste oder Knopf (wie KanteShapeCanv
 const WHEEL_STEP = 1.0015;            // je Pixel Radweg (wie KanteShapeCanvas)
 const PINCH_STEP = 1.01;              // Trackpad-Pinch kommt als Strg+Rad mit kleinen Werten
 const LINE_PX = 33;                   // Firefox meldet das Rad in Zeilen
+const ROUNDING = 1.0001;
 const BUTTON_MIDDLE = 1;
 
 let stage = null;
@@ -27,6 +28,7 @@ let center = { u: 0.5, v: 0.5 };
 let box = null;                       // {left, top, w, h} des Rahmens in der Buehne
 let pan = null;                       // laufendes Verschieben {x, y, left, top}
 let spaceHeld = false;
+let held = false;                     // Maustaste auf der Buehne gedrueckt: Ziehen rechnet mit dieser Rahmengroesse
 let sharp = { url: null, ready: false };   // hochaufgeloeste Fassung: angefordert, geladen
 
 export function zoomControls() {
@@ -39,6 +41,7 @@ export function initZoom(stageEl, opts) {
   ({ source, relayout } = opts);
   resetZoom();
   stage.addEventListener('wheel', onWheel, { passive: false });
+  stage.addEventListener('pointerdown', () => { held = true; }, true);
   stage.addEventListener('pointermove', onPanMove);
   stage.addEventListener('pointerup', endPan);
   stage.addEventListener('pointercancel', endPan);
@@ -47,13 +50,18 @@ export function initZoom(stageEl, opts) {
   document.addEventListener('keydown', onKeyDown, true);
   document.addEventListener('keyup', onKeyUp, true);
   window.addEventListener('blur', releaseSpace);
+  window.addEventListener('pointerup', releasePointer, true);
+  window.addEventListener('pointercancel', releasePointer, true);
 }
 
 export function disposeZoom() {
   document.removeEventListener('keydown', onKeyDown, true);
   document.removeEventListener('keyup', onKeyUp, true);
   window.removeEventListener('blur', releaseSpace);
+  window.removeEventListener('pointerup', releasePointer, true);
+  window.removeEventListener('pointercancel', releasePointer, true);
   releaseSpace();
+  releasePointer();
   stage = null;
 }
 
@@ -104,8 +112,9 @@ export function showImage() {
 
 // Zoomt so, dass der Bildpunkt unter (px, py) der Buehne dort bleibt.
 function zoomAt(px, py, factor) {
-  const next = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom * factor));
-  if (next === zoom || !box) return;
+  let next = Math.min(MAX_ZOOM, zoom * factor);
+  if (next < MIN_ZOOM * ROUNDING) { next = MIN_ZOOM; }       // viele Radschritte enden sonst knapp daneben
+  if (next === zoom || !box || held) return;
   const k = next / zoom;
   const left = px - (px - box.left) * k, top = py - (py - box.top) * k;
   zoom = next;
@@ -133,7 +142,6 @@ function onButton(e) {
 
 function onWheel(e) {
   e.preventDefault();
-  if (pan || e.buttons) return;       // nicht mitten im Ziehen: es rechnet mit der alten Rahmengroesse
   const delta = e.deltaMode === WheelEvent.DOM_DELTA_LINE ? e.deltaY * LINE_PX : e.deltaY;
   const rect = stage.getBoundingClientRect();
   zoomAt(e.clientX - rect.left - stage.clientLeft, e.clientY - rect.top - stage.clientTop,
@@ -183,6 +191,8 @@ function onKeyDown(e) {
   e.preventDefault();
   ACTIONS[act]();
 }
+
+const releasePointer = () => { held = false; };
 
 function onKeyUp(e) {
   if (e.key !== ' ' || !spaceHeld) return;
