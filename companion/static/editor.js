@@ -226,7 +226,7 @@ function refDevHtml(img) {
   if (!img.ref || store.s.mode !== 'folder') return '';
   const r = img.ref, f = (v) => (v > 0 ? '+' : '') + v;
   return `<div class="callout ${r.hit ? 'callout-ok' : 'callout-warn'}"><strong>${T('ref_dev')}: ${T(r.hit ? 'ref_hit' : 'ref_miss')}</strong>
-    <div class="field-hint">${T('ref_dev_v', f(r.dx), f(r.dy), f(r.dw), f(r.dh), r.tol)}</div></div>`;
+    <div class="field-hint">${T('ref_dev_v', f(r.left), f(r.top), f(r.right), f(r.bottom), r.tol)}</div></div>`;
 }
 
 const fmtDeg = (d) => `${d > 0 ? '+' : ''}${d.toFixed(2)}°`;

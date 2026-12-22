@@ -28,6 +28,8 @@ import time
 import uuid
 from datetime import datetime, timezone
 
+import crop_rating
+
 from . import targets
 
 DEFAULT_ROOT = os.environ.get("KADER_CACHE") or os.path.join(
@@ -44,10 +46,6 @@ DEFAULT_SETTINGS = {
     "t_green": 0.5,            # ab hier gruen
     "t_yellow": 0.3,           # ab hier gelb, darunter rot
 }
-
-
-REF_TOL_PX = 60          # wie tools/eval.py
-REF_TOL_EDGE = 2000      # ... bei dieser langen Bildkante; auf andere Groessen proportional skaliert
 
 
 class SessionError(Exception):
@@ -460,20 +458,15 @@ class Session:
     def ref_deviation(self, img):
         """Abweichung der automatischen Erkennung von der Referenz (manueller/bestaetigter Crop).
 
-        Liefert None ohne beides. Pixel beziehen sich auf das analysierte Bild; ``hit`` wie in
-        tools/eval.py (|dW|,|dH| < Toleranz), ``strict`` zusaetzlich |dX|,|dY|."""
+        Liefert None ohne beides. Pixel beziehen sich auf das analysierte Bild; Regel in crop_rating.py."""
         det, man, size = img.get("detected"), img.get("manual"), img.get("export_size")
         if not (det and man and size):
             return None
-        d = crop_to_pixels(det["crop"], *size)
-        m = crop_to_pixels(self.orig_crop(img), *size)
-        tol = REF_TOL_PX * max(size) / float(REF_TOL_EDGE)
-        dev = {"dx": d["x"] - m["x"], "dy": d["y"] - m["y"],
-               "dw": d["width"] - m["width"], "dh": d["height"] - m["height"], "tol": round(tol, 1)}
-        dev["hit"] = abs(dev["dw"]) < tol and abs(dev["dh"]) < tol
-        dev["strict"] = dev["hit"] and abs(dev["dx"]) < tol and abs(dev["dy"]) < tol
-        dev["score"] = round(max(abs(dev[k]) for k in ("dx", "dy", "dw", "dh")) / tol, 2)
-        return dev
+        deltas = crop_rating.edge_deltas(crop_to_pixels(det["crop"], *size),
+                                         crop_to_pixels(self.orig_crop(img), *size))
+        tol = crop_rating.edge_tolerance(size)
+        return {**deltas, "tol": round(tol, 1), "hit": crop_rating.is_hit(deltas, tol),
+                "score": round(crop_rating.worst_edge(deltas) / tol, 2)}
 
     def _auto_group(self, img):
         keep = img.get("group_override")

@@ -37,11 +37,12 @@ FEEDBACK_GT = os.path.join(PROJECT_DIR, "review_data", "feedback_gt.json")   # t
 SPLITS = os.path.join(PROJECT_DIR, "tools", "splits.json")
 BASELINE = os.path.join(PROJECT_DIR, "tools", "eval_baseline.json")
 
-# Ein automatischer Crop gilt als Treffer, wenn jede seiner vier Kanten weniger als EDGE_TOL_PX von der manuellen
-# Referenz entfernt liegt (bei 2000 px langer Kante, gut 1 %). Bis November 2026 zaehlte nur die Groesse (Breite UND
-# Hoehe naeher als TOL_PX): ein Crop richtiger Groesse an falscher Stelle galt als Treffer, auf den 209 Handcrops bei
-# 89 der 198 "Treffer" (Film 31: 12 von 12 getroffen, im Median 133 px daneben).
-EDGE_TOL_PX = 25
+sys.path.insert(0, PROJECT_DIR)
+
+import crop_rating                        # noqa: E402
+from crop_rating import EDGE_TOL_PX       # noqa: E402
+
+# Altes Kriterium bis November 2026 (nur Breite und Hoehe), zum Vergleich mit aelteren Laeufen.
 TOL_PX = 60
 
 IMG_EXT = (".jpg", ".jpeg", ".tif", ".tiff", ".png")
@@ -119,17 +120,18 @@ def collect_deltas(results, reviews):
             continue
         dx, dy = r["x"] - mc["x"], r["y"] - mc["y"]
         dw, dh = r["width"] - mc["width"], r["height"] - mc["height"]
+        deltas = crop_rating.edge_deltas(r, mc)
         rows.append({
             "key": key, "film": film, "missing": False,
             "dx": dx, "dy": dy, "dw": dw, "dh": dh,
-            "edge_err": max(abs(dx), abs(dy), abs(dx + dw), abs(dy + dh)),   # groesster Fehler der vier Kanten
+            "edge_err": crop_rating.worst_edge(deltas), "hit": crop_rating.is_hit(deltas),
             "conf": r["confidence"],
         })
     return rows
 
 
 def is_hit(row):
-    return not row["missing"] and row["edge_err"] < EDGE_TOL_PX
+    return not row["missing"] and row["hit"]
 
 
 def is_size_hit(row):

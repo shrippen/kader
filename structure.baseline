@@ -8,7 +8,7 @@ batch_test.py	main	ccn=40 length=142
 companion/__main__.py	_open	ccn=23
 companion/dtconfig.py	imported	nesting=5
 companion/server.py	_api	ccn=53 length=100
-companion/session.py	-	lines=1054
+companion/session.py	-	lines=1047
 companion/session.py	patch_images	ccn=30 nesting=5
 companion/sources.py	folder_job	ccn=33
 companion/static/app.js	onAction	ccn=16
@@ -45,7 +45,7 @@ kader.py	measure_skew	ccn=25
 kader.py	refine_to_image_content	ccn=47 length=207 nesting=6
 kader.py	score_candidate	ccn=18 length=92
 review_gui.py	_build_ui	length=139
-tests/test_companion.py	-	lines=1338
+tests/test_companion.py	-	lines=1148
 tests/test_standalone.py	-	lines=1050
 tests/ui_smoke.py	main	ccn=44 length=217
 tools/build_feedback_gt.py	build	ccn=16
@@ -56,7 +56,7 @@ tools/convert_testphotos.py	read_darktable_crop	ccn=19
 tools/eval.py	holdout_contact_sheet	ccn=17
 tools/eval.py	main	ccn=19
 tools/eval_darktable_crops.py	main	ccn=19
-tools/feedback_report.py	collect	ccn=19
+tools/feedback_report.py	collect	ccn=16
 tools/feedback_report.py	load_sessions	nesting=5
 tools/feedback_report.py	print_report	ccn=18
 tools/feedback_report.py	summarize	ccn=22

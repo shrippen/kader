@@ -29,7 +29,9 @@ import sys
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from eval import (PROJECT_DIR, REVIEWS, TOL_PX, film_images, run_pipeline,
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import crop_rating                                                  # noqa: E402
+from eval import (PROJECT_DIR, REVIEWS, film_images, run_pipeline,
                   collect_deltas, is_hit, load_ground_truth, load_splits)
 
 SCRIPT = os.path.join(PROJECT_DIR, "kader.py")
@@ -38,7 +40,7 @@ FEATURES = ["size_agree", "edge_score", "film_trust", "exposure_factor"]
 
 def collect_samples():
     """(X, y) fuer alle Referenzbilder: X = Konfidenz-Einzelfaktoren,
-    y = 1 wenn |dW|,|dH| < TOL_PX (echter Treffer)."""
+    y = 1 bei einem Treffer (crop_rating.py)."""
     with open(REVIEWS) as f:
         reviews = json.load(f)
     gt_films = sorted({k.split("/", 1)[0] for k in reviews})
@@ -56,8 +58,7 @@ def collect_samples():
         parts = r.get("_conf_parts") if r else None
         if not r or r.get("x") is None or not parts or FEATURES[0] not in parts:
             continue
-        hit = (abs(r["width"] - mc["width"]) < TOL_PX
-               and abs(r["height"] - mc["height"]) < TOL_PX)
+        hit = crop_rating.is_hit(crop_rating.edge_deltas(r, mc))
         X.append([parts[f] for f in FEATURES])
         y.append(1.0 if hit else 0.0)
         keys.append(key)

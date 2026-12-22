@@ -412,7 +412,7 @@ Drehung im Originalrahmen übertragen.
 ./start_review_gui.sh --resume        # letzte Ordner-Sitzung fortsetzen (keine Neuanalyse)
 ```
 
-Das ist das Ziel `reviews`. In der Web-UI zeigt der **Referenz-Test**, wie viele erkannte Crops innerhalb der Toleranz (60 px bei 2000 px langer
+Das ist das Ziel `reviews`. In der Web-UI zeigt der **Referenz-Test**, wie viele erkannte Crops mit allen vier Kanten innerhalb der Toleranz (25 px bei 2000 px langer
 Kante) von deiner Referenz liegen (gesamt und je Gruppe), und Kacheln tragen die Marke *Treffer*/*Abweichung*
 (sortierbar nach Abweichung). Korrigiere falsche Crops im Editor oder bestätige richtige mit **Akzeptieren** (Taste `A`;
 nur akzeptieren, was du gesehen hast). **Fertig** schreibt Korrekturen und bestätigte Crops nach `review_data/reviews.json`
