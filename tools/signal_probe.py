@@ -5,11 +5,11 @@ Fuer jedes Referenzbild (tools/eval.py-Rohdaten + Ground Truth) wird eine Reihe 
 berechnet und als AUC "Treffer > Fehltreffer" ausgegeben: 1.0 = trennt perfekt, 0.5 = Zufall,
 < 0.5 = das Signal ist bei Fehltreffern sogar HOEHER als bei Treffern (irrefuehrend).
 
-Enthalten sind die vorhandenen Faktoren der Konfidenz, Werte aus dem Detektor sowie zwei in
-Neu getestete, vom Helligkeitsgradienten unabhaengige Inhaltssignale:
+Enthalten sind die vorhandenen Faktoren der Konfidenz, Werte aus dem Detektor sowie zwei
+neu getestete, vom Helligkeitsgradienten unabhaengige Inhaltssignale:
   content   Textur (lokale Standardabweichung) direkt INNEN vs. AUSSEN am Crop-Rand
   agree     Uebereinstimmung der Randlage mit einer unabhaengig aus dem Texturprofil gefundenen Kante
-sowie zwei Phase-3-Kandidaten (Position gegenueber dem Film-Zentrum).
+sowie zwei weitere Kandidaten (Position gegenueber dem Film-Zentrum).
 
   tools/eval.py --json /tmp/eval.json      # Rohdaten erzeugen
   tools/signal_probe.py /tmp/eval.json
