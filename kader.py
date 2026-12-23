@@ -6,10 +6,8 @@ und liefert die Crop-Koordinaten als JSON aus.
 """
 
 import argparse
-import glob
+import itertools
 import json
-import shutil
-import subprocess
 import sys
 import os
 import math
@@ -20,10 +18,11 @@ from concurrent.futures import ProcessPoolExecutor, as_completed
 import cv2
 import numpy as np
 
-try:
-    import film_scale
-except ImportError:  # alte Installation ohne film_scale.py: Erkennung laeuft ohne Massstab
-    film_scale = None
+import film_consensus
+import film_scale
+from crop_rating import T_GREEN, group_of
+from crop_reasons import reason, reason_text, term
+from film_consensus import SCALE_CFG, median, scale_accepted
 
 try:
     import frame_edges
@@ -49,89 +48,9 @@ def load_image(path: str) -> np.ndarray:
     return img
 
 
-RAW_EXTENSIONS = {
-    ".nef", ".cr2", ".cr3", ".arw", ".raf", ".orf", ".rw2", ".dng",
-    ".pef", ".srw", ".erf", ".kdc", ".3fr", ".mos", ".iiq", ".x3f",
-}
-
 # Erkennung laeuft auf verkleinerten Kopien (getesteter Bereich ~1-2 MP),
 # Koordinaten werden exakt auf die Aufloesung des Originals zurueckgerechnet
 DETECT_MAX_PIXELS = 2_600_000
-
-
-def find_darktable_cli():
-    """Pfad zu darktable-cli (RAW-Entwicklung mit darktable selbst)."""
-    exe = shutil.which("darktable-cli")
-    if exe:
-        return exe
-    for cand in ("/usr/bin/darktable-cli", "/usr/local/bin/darktable-cli"):
-        if os.path.exists(cand):
-            return cand
-    return None
-
-
-def export_raws_via_darktable(dt_cli, raw_paths, export_dir, total_units):
-    """Konvertiert RAW-Bilder mit darktable-cli in JPEGs (lesbar fuer cv2).
-
-    darktable-cli wendet vorhandene XMP-Entwicklungen an, das exportierte
-    Bild entspricht damit dem Stand in darktable. Jeder Aufruf bekommt eine
-    eigene temporaere Library und kollidiert nicht mit der laufenden
-    darktable-Instanz. Liefert Mapping {original: export_jpeg} zurueck.
-    """
-    from concurrent.futures import ThreadPoolExecutor, as_completed
-
-    def convert(path):
-        base = os.path.splitext(os.path.basename(path))[0]
-        out = os.path.join(export_dir, base + "_conv.jpg")
-        cfg = out + ".cfg"  # eigenes Config-Verzeichnis -> eigene library.db,
-        env = dict(os.environ)  # kollidiert nicht mit der laufenden GUI
-        env["XDG_CONFIG_HOME"] = cfg
-        # WICHTIG: KEIN --library hier. --library laesst darktable-cli laut
-        # "--help" die History aus der (hier leeren, frisch erzeugten)
-        # Library-DB lesen STATT aus dem XMP-Sidecar - das Bild wird dann mit
-        # dem darktable-Standard-Modulstapel importiert, nicht mit dem
-        # tatsaechlichen Bearbeitungsstand (z.B. Negadoctor). Schlimmer: die
-        # lokale darktablerc hat write_sidecar_files=on import, d.h. der
-        # Import in die frische Library loest einen Sidecar-Schreibvorgang
-        # aus, der genau diesen (falschen) Standard-Stapel in die ECHTE
-        # <raw>.xmp neben der Originaldatei zurueckschreibt und damit
-        # vorhandene manuelle Bearbeitungen ueberschreibt. Ohne --library
-        # liest darktable-cli stattdessen ganz normal die vorhandene
-        # Sidecar-XMP (das war ohnehin die Absicht laut Docstring oben).
-        # --conf write_sidecar_files=never verhindert zusaetzlich JEDEN
-        # Schreibvorgang durch diesen Wegwerf-Export, als Sicherheitsnetz
-        # falls doch einmal ein "Import" in der isolierten Library passiert.
-        cmd = [dt_cli, path, out,
-               "--out-ext", "jpg",
-               "--core", "--conf", "write_sidecar_files=never"]
-        proc = subprocess.run(cmd, stdout=subprocess.PIPE,
-                              stderr=subprocess.PIPE, text=True, env=env)
-        if not os.path.exists(out):
-            # darktable-cli haengt bei manchen Konfigurationen einen Suffix an
-            cands = sorted(glob.glob(os.path.join(
-                export_dir, base + "_conv*.jpg")))
-            if cands:
-                return path, cands[0]
-            raise RuntimeError(
-                f"darktable-cli Export fehlgeschlagen ({proc.returncode}): "
-                f"{(proc.stderr or proc.stdout).strip()[-200:]}")
-        return path, out
-
-    mapping = {}
-    done = 0
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        futures = {pool.submit(convert, p): p for p in raw_paths}
-        for fut in as_completed(futures):
-            path = futures[fut]
-            try:
-                orig, conv = fut.result()
-                mapping[orig] = conv
-            except Exception as e:
-                print(f"WARN: {path}: {e}", file=sys.stderr, flush=True)
-            done += 1
-            print(f"PROGRESS {done}/{total_units}",
-                  file=sys.stderr, flush=True)
-    return mapping
 
 
 def _prepare_detect_gray(img):
@@ -551,25 +470,6 @@ def measure_crop_evidence(gray: np.ndarray, x: int, y: int,
         "interior": round(interior_bright, 3),
         "exterior": round(exterior_evidence, 3),
     }
-
-
-def reason(key, *args):
-    """Ein Grund fuer die Oberflaeche: Schluessel (Text in companion/static/i18n.js als reason_<key>, Platzhalter
-    {0}, {1} ...) und Argumente. Zahlen kommen fertig formatiert, Begriffe als term(), die die Oberflaeche
-    uebersetzt (term_<name>)."""
-    return {"key": key, "args": [a if isinstance(a, dict) else str(a) for a in args]}
-
-
-def term(name):
-    return {"t": name}
-
-
-def reason_text(r):
-    """Kurzform eines Grunds fuer Terminal und Debug-Ausgabe (ohne Uebersetzung)."""
-    if isinstance(r, str):
-        return r
-    args = [a["t"] if isinstance(a, dict) else a for a in r.get("args", [])]
-    return " ".join([r["key"], *args])
 
 
 def score_candidate(candidate: dict, img_h: int, img_w: int,
@@ -1197,39 +1097,6 @@ def measure_skew(gray, x, y, w, h):
             "lines": {k: lines[k] for k in kept}}
 
 
-def _median(xs):
-    xs = sorted(xs)
-    n = len(xs)
-    if n == 0:
-        return 0.0
-    m = n // 2
-    return xs[m] if n % 2 else 0.5 * (xs[m - 1] + xs[m])
-
-
-def _cluster_center(vals, rel_band=0.035):
-    """Median des groessten eng beieinander liegenden Clusters.
-
-    Robuster als der Median, wenn die Fehler einseitig streuen: eine
-    fehldetektierte Teilfläche macht den Crop fast immer *kleiner*, nie
-    groesser. Der echte Frame liegt als dichter Haufen vor (GT-MAD ~7px),
-    die Fehldetektionen als breiter Schweif darunter.
-    """
-    vals = sorted(vals)
-    if len(vals) <= 2:
-        return _median(vals)
-    band = rel_band * _median(vals)
-    best_i, best_j = 0, 0
-    j = 0
-    for i in range(len(vals)):
-        if j < i:
-            j = i
-        while j + 1 < len(vals) and vals[j + 1] - vals[i] <= band:
-            j += 1
-        if j - i > best_j - best_i:
-            best_i, best_j = i, j
-    return _median(vals[best_i:best_j + 1])
-
-
 def _detect_polarity(gray, x, y, w, h, margin=40):
     """Polaritaet aus grossflaechigen Mittelwerten bestimmen (robuster als
     der Kantenkontrast an der noch ungenauen Start-Box): Bildmitte vs. ein
@@ -1451,46 +1318,6 @@ def _pass_b_worker(item):
     return result
 
 
-# Massstab aus der Perforation (film_scale.py). Physik: Lochabstand 4,7625 mm, Rahmen 36 x 24 mm. Gemessen an 52 Rollen mit
-# Referenz: darktable-Crops 35.99 x 23.95 mm (= 36 x 24), Handcrops (Film 27-35) 36.81 x 24.40 mm (etwa 0.4 mm je Seite
-# weiter aussen). CROP_MM ist deshalb die *Konvention* (lange, kurze Kante in mm), nicht die Physik; der Mittelwert liegt
-# bei beiden Referenzsaetzen innerhalb der 60-px-Toleranz.
-SCALE_CFG = {
-    "enabled": True,
-    "min_score": 0.30,           # Autokorrelations-Score, ab dem der Takt gilt
-    "small_extra": 0.20,         # Zuschlag fuer Rollen mit < 3 Bildern (weniger Bilder, weniger Evidenz fuer den Takt)
-    "agree_max": 0.02,           # Haelften der Rolle duerfen hoechstens so weit auseinanderliegen, sonst gilt der Takt nicht
-                                 # (62 Rollen: groesste Abweichung einer richtigen Messung 0,0104, kleinste Fehlmessung 0,0326)
-    "agree_strong": 0.002,       # so genau bestaetigt, dass der Takt auch ohne hohen Score gilt
-    "no_scale_conf": 0.5,        # Konfidenz-Faktor fuer Rollen ohne bestaetigten Takt (Groesse kommt dort aus dem Pool)
-    "crop_mm": (36.2, 24.1),     # (lang, kurz) der gewuenschten Crop-Groesse (Sweep 36.0-36.8: bester Wert auf beiden Referenzsaetzen)
-    "square_aspect": 1.037,      # quadratisch belichteter 35-mm-Film (Film 29/31: 24.9 x 24.0 mm)
-    "adapt": 0,                  # >0: Rollengroesse per Kantenevidenz um hoechstens so viele px nachfuehren (Zweitdurchlauf)
-    "adapt_min_n": 6,
-    "adapt_min_px": 4,
-    "hypothesis": True,          # bei unklarem Seitenverhaeltnis 3:2 gegen quadratisch per Kantenevidenz pruefen
-}
-
-
-def _scale_accepted(sc, n):
-    """Gilt der gemessene Takt als Massstab fuer diese Rolle?
-
-    Entscheidend ist nicht die Peakhoehe, sondern ob die Rolle ihre eigene Messung bestaetigt: die Bilder werden in
-    zwei Haelften geteilt und getrennt gemessen ("agree" = relativer Abstand beider Ergebnisse). Auf 62 Rollen liegt
-    die Wiederholbarkeit im Median bei 0,13 %, der Fehler gegen die Referenz-Crops dagegen bei 1,0 % - die Peakhoehe
-    trennt richtige von falschen Messungen schlecht, die Uebereinstimmung gut.
-    """
-    cfg = SCALE_CFG
-    if not (cfg["enabled"] and sc and sc.get("pitch_frac")):
-        return False
-    agree = sc.get("agree")
-    if agree is not None and agree > cfg["agree_max"]:
-        return False          # die Rolle widerspricht sich selbst (beobachtet bei Fremdmustern im Filmhalter)
-    if agree is not None and agree < cfg["agree_strong"]:
-        return True           # doppelt bestaetigt, auch ohne hohen Peak
-    return sc.get("score", 0) >= cfg["min_score"] + (0.0 if n >= 3 else cfg["small_extra"])
-
-
 def _scale_worker(item):
     """Perforations-Takt einer Rolle. item = (film, [load_paths])."""
     film, paths = item
@@ -1541,7 +1368,7 @@ def _resolve_format(rs, load_paths, mm_px, aspect_a, cfg, raw_long_px=None):
             w, h = int(min(round(w), iw)), int(min(round(h), ih))
             x, y = (iw - w) // 2, (ih - h) // 2
             scores[name].append(_refine_box(g, x, y, w, h)[4])
-    m32, msq = _median(scores["3:2"]), _median(scores["square"])
+    m32, msq = median(scores["3:2"]), median(scores["square"])
     if msq > m32 + 0.05:
         return "square", "Kanten: quadratisch %.2f gegen 3:2 %.2f" % (msq, m32)
     return "3:2", "Kanten: 3:2 %.2f gegen quadratisch %.2f" % (m32, msq)
@@ -1555,389 +1382,18 @@ def _consensus_worker(item):
     return _refine_box(g, x, y, w, h)
 
 
-# Rollen-Verlaessligkeit (Konfidenz-Faktor, siehe apply_film_consensus). Auf 1662 Referenzen aus 62 Rollen
-# (darktable-Crops aus den Sidecars, tools/eval_darktable_crops.py) haengt die Trefferquote stark an drei
-# Rollen-Eigenschaften, die die Bild-Konfidenz nicht sieht:
-#   film_trust  Streuung der Roh-Groessen der Rolle: < 0.6 -> 0-35 % Treffer, 0.7-0.8 -> 72 %, >= 0.9 -> 97 %
-#   clamp       wie stark der Cross-Film-Abgleich die Rollengroesse nach unten ziehen musste: > 6 % -> 22 % Treffer
-#   aspect_dev  Abweichung des Konsens-Seitenverhaeltnisses vom gemessenen: < 2 % -> 86 %, 5-10 % -> 36 %
-# Die Rampen sind bewusst grob (Sweep aller Stuetzstellen aendert AUC/Praezision kaum).
-ROLL_TRUST = (0.55, 0.85, 0.15)     # Faktor 0.15 bei Vertrauen <= 0.55, linear bis 1.0 ab 0.85
-ROLL_CLAMP = (0.03, 0.07, 0.4)      # kein Abzug bis 3 % Abgleich, linear bis Faktor 0.4 ab 7 %
-ROLL_ASPECT = (0.03, 0.10, 0.4)     # kein Abzug bis 3 % Abweichung, linear bis Faktor 0.4 ab 10 %
-ROLL_SCALE = (0.30, 0.60, 0.6, 1.0)  # Rollen mit Massstab: Faktor 0.6 bei Takt-Score 0.30, 1.0 ab 0.60
-
-
-def _ramp(x, x0, x1, y0, y1):
-    """Stueckweise linear: y0 bis x0, y1 ab x1, dazwischen linear."""
-    if x1 == x0:
-        return y1 if x >= x1 else y0
-    t = min(1.0, max(0.0, (x - x0) / (x1 - x0)))
-    return y0 + (y1 - y0) * t
-
-
-def roll_reliability(film_trust, clamp, aspect_dev):
-    """Faktor 0.06-1 fuer die Konfidenz aller Bilder einer Rolle (1 = unauffaellig)."""
-    t0, t1, tmin = ROLL_TRUST
-    c0, c1, cmin = ROLL_CLAMP
-    a0, a1, amin = ROLL_ASPECT
-    return (_ramp(film_trust, t0, t1, tmin, 1.0)
-            * _ramp(max(clamp, 0.0), c0, c1, 1.0, cmin)
-            * _ramp(aspect_dev, a0, a1, 1.0, amin))
-
-
 def apply_film_consensus(results, load_paths, report=None, film_scales=None):
-    """Fixiert die Crop-Groesse pro Filmrolle auf den robusten Median und
-    loest je Bild nur noch die Position.
+    """Fixiert die Crop-Groesse je Rolle und loest je Bild nur noch die Lage (film_consensus.py)."""
+    def fit(items):
+        # Teure lokale Einpassung (Bildladen + Kantensuche), parallel ueber alle Bilder
+        with _process_pool(len(items)) as ex:
+            return list(ex.map(_consensus_worker, [(load_paths.get(path, path), *box) for path, *box in items],
+                               chunksize=1))
 
-    Grundannahme: ein Ordner = eine Rolle, gleiche Kamera/gleicher Abstand
-    -> lange und kurze Bildkante sind ueber die Rolle nahezu konstant
-    (gemessen MAD ~10px). Der Median ueberlebt >50% Fehldetektion; damit
-    verschwinden die Totalausfaelle (halber Frame, Nachbarframe).
-    """
-    from collections import defaultdict
+    def resolve_format(rs, mm_px, aspect, raw_long_px):
+        return _resolve_format(rs, load_paths, mm_px, aspect, SCALE_CFG, raw_long_px)
 
-    if report is None:
-        def report(_):
-            return None
-
-    by_film = defaultdict(list)
-    for r in results:
-        raw = r.get("_raw") or {}
-        if raw.get("width") and raw.get("height"):
-            by_film[r["film"]].append(r)
-
-    # --- Pass 1: pro Film die rohe Konsens-Groesse bestimmen ---
-    film_stats = {}
-    for film, rs in by_film.items():
-        n = len(rs)
-        sc0 = (film_scales or {}).get(film) or {}
-        has_scale = _scale_accepted(sc0, n)
-        if n < 3 and not has_scale:
-            continue  # zu wenig Bilder fuer einen verlaesslichen Median (mit Perforationstakt genuegt auch ein Bild)
-
-        # Lange/kurze Kante getrennt: eine Rolle kann Hoch- UND Querformat
-        # mischen (Kamera pro Aufnahme gedreht).
-        longs = [max(r["_raw"]["width"], r["_raw"]["height"]) for r in rs]
-        shorts = [min(r["_raw"]["width"], r["_raw"]["height"]) for r in rs]
-        long_px = _cluster_center(longs)
-        short_px = _cluster_center(shorts)
-        aspect = rs[0].get("film_aspect") or (long_px / max(short_px, 1))
-        film_stats[film] = {
-            "rs": rs, "n": n, "longs": longs, "shorts": shorts,
-            "long_px": long_px, "short_px": short_px,
-            "raw_long_px": long_px, "raw_short_px": short_px,
-            "bucket_aspect": max(aspect, 1.0 / aspect),
-        }
-
-    # Format-Gruppen bilden: Filme nach normiertem Seitenverhaeltnis sortiert
-    # zu Ketten zusammenfassen, statt in ein festes Raster zu runden (ein
-    # festes Raster kann zwei fast gleiche Aspects auf verschiedene Bucket-
-    # Grenzen verteilen, z.B. 1.027 und 1.081 bei 0.1-Rasterung).
-    BUCKET_TOL = 0.08
-    ordered = sorted(film_stats.items(), key=lambda kv: kv[1]["bucket_aspect"])
-    bucket_id, prev_aspect = -1, None
-    for _film, st_ in ordered:
-        a = st_["bucket_aspect"]
-        if prev_aspect is None or abs(a - prev_aspect) / prev_aspect > BUCKET_TOL:
-            bucket_id += 1
-        st_["bucket"] = bucket_id
-        prev_aspect = a
-
-    # --- Massstab: Rollen mit gemessenem Perforationstakt bekommen ihre Groesse aus der Physik ---
-    # Der Takt (4,7625 mm) ist eine Konstante des Films; die Pixelgroesse des Rahmens ist damit fuer die Rolle in mm
-    # bekannt, ohne Stichprobe und ohne den Pool der anderen Rollen (dessen Cluster kippt schon bei einer weiteren Rolle).
-    cfg = SCALE_CFG
-    for film, st_ in film_stats.items():
-        st_["phys"] = None
-        sc = (film_scales or {}).get(film)
-        if not _scale_accepted(sc, st_["n"]):
-            continue
-        r0 = st_["rs"][0]
-        pitch_px = sc["pitch_frac"] * max(r0["_img_w"], r0["_img_h"])
-        mm_px = pitch_px / film_scale.PITCH_MM
-        long_mm, short_mm = cfg["crop_mm"]
-        fmt, why = _resolve_format(st_["rs"], load_paths, mm_px, st_["bucket_aspect"], cfg, st_["raw_long_px"])
-        short_px = short_mm * mm_px
-        long_px = long_mm * mm_px if fmt == "3:2" else short_px * cfg["square_aspect"]
-        st_["phys"] = {"mm_px": mm_px, "score": sc["score"], "agree": sc.get("agree"), "format": fmt}
-        st_["long_px"], st_["short_px"] = long_px, short_px
-        st_["bucket_aspect"] = long_px / short_px
-        st_["bucket"] = ("phys", fmt)
-        report(f"BATCHINFO scale film={film!r} pitch={pitch_px:.1f}px score={sc['score']:.2f} "
-               f"format={fmt} ({why}) -> {long_px:.0f}x{short_px:.0f}px (roh {st_['raw_long_px']:.0f}x{st_['raw_short_px']:.0f})")
-
-    # --- Cross-Film-Sanity: Format-Gruppen ueber die gesamte Charge poolen ---
-    # Grundannahme (Nutzer): dieselbe Digitalisierungs-Rigg fuer alle Rollen
-    # -> Filme mit gleichem Seitenverhaeltnis sollten (fast) dieselbe
-    # physische Bildgroesse in Pixel haben. Weicht der Konsens eines
-    # einzelnen Films deutlich (>3%) nach OBEN vom Konsens der uebrigen
-    # Filme im selben Format ab, ist seine Rohverteilung vermutlich
-    # systematisch zu gross (beobachtet: die Kantensuche rutscht auf
-    # manchen Rollen auf eine staerkere, aber falsche Kante - Nachbarframe/
-    # Filmhalter statt Bildrand). Nur nach OBEN wird gedeckelt: ein
-    # kleinerer eigener Wert bleibt unangetastet, da _cluster_center()
-    # Fehldetektionen typischerweise verkleinert, nicht vergroessert -
-    # dieser Fall ist bereits durch den robusten Median abgedeckt.
-    MIN_POOL_SUPPORT = 10  # Bilder aus ANDEREN Filmen, damit der Pool zaehlt
-    CLAMP_TOL = 1.03
-    for film, st_ in film_stats.items():
-        if st_.get("phys"):
-            continue  # Groesse steht aus der Physik fest
-        pool_longs, pool_shorts, pool_films = [], [], set()
-        for f2, st2 in film_stats.items():
-            if f2 != film and st2["bucket"] == st_["bucket"]:
-                pool_longs.extend(st2["longs"])
-                pool_shorts.extend(st2["shorts"])
-                pool_films.add(f2)
-        if len(pool_longs) < MIN_POOL_SUPPORT:
-            continue
-        pool_long = _cluster_center(pool_longs)
-        pool_short = _cluster_center(pool_shorts)
-        if st_["long_px"] > pool_long * CLAMP_TOL:
-            report(f"BATCHINFO consensus_clamp film={film!r} long "
-                  f"{st_['long_px']:.0f}->{pool_long:.0f} "
-                  f"(Pool {len(pool_longs)} Bilder aus {sorted(pool_films)})")
-            st_["long_px"] = pool_long
-        if st_["short_px"] > pool_short * CLAMP_TOL:
-            report(f"BATCHINFO consensus_clamp film={film!r} short "
-                  f"{st_['short_px']:.0f}->{pool_short:.0f} "
-                  f"(Pool {len(pool_shorts)} Bilder aus {sorted(pool_films)})")
-            st_["short_px"] = pool_short
-
-    plans = []  # Start-Box je Bild, gesammelt ueber alle Filme (fuer Phase 2)
-    for film, st_ in film_stats.items():
-        rs = st_["rs"]
-        n = st_["n"]
-        long_px = st_["long_px"]
-        short_px = st_["short_px"]
-        phys = st_.get("phys")
-        # Streuung der Roh-Detektionen um ihren eigenen Mittelpunkt (bei Physik-Rollen ist long_px nicht mehr aus ihnen abgeleitet)
-        mad_long = _median([abs(v - (st_["raw_long_px"] if phys else long_px)) for v in st_["longs"]])
-        mad_short = _median([abs(v - (st_["raw_short_px"] if phys else short_px)) for v in st_["shorts"]])
-
-        # Dominante Orientierung der Rolle (Mehrheit der Roh-Detektionen).
-        # Fuer Ausreisser, deren Groesse weit vom Konsens liegt, ist die
-        # Orientierung der Einzeldetektion nicht vertrauenswuerdig.
-        n_landscape = sum(1 for r in rs
-                          if r["_raw"]["width"] >= r["_raw"]["height"])
-        film_landscape = n_landscape * 2 >= n
-
-        # Relativ-Zentrum der "guten" Detektionen (Groesse nahe Konsens) als
-        # Positions-Prior fuer die Ausreisser.
-        good_cx, good_cy = [], []
-        for r in rs:
-            rw, rh = r["_raw"]["width"], r["_raw"]["height"]
-            if (abs(max(rw, rh) - long_px) <= 0.15 * long_px
-                    and abs(min(rw, rh) - short_px) <= 0.15 * short_px):
-                iw, ih = r["_img_w"], r["_img_h"]
-                good_cx.append((r["_raw"]["x"] + rw / 2) / iw)
-                good_cy.append((r["_raw"]["y"] + rh / 2) / ih)
-        cx_rel = _median(good_cx) if good_cx else None
-        cy_rel = _median(good_cy) if good_cy else None
-
-        spread = mad_long / max(st_["raw_long_px"] if phys else long_px, 1) + mad_short / max(st_["raw_short_px"] if phys else short_px, 1)
-        film_trust = max(0.4, 1.0 - spread * 2) * min(1.0, n / 8.0)
-
-        for r in rs:
-            iw, ih = r["_img_w"], r["_img_h"]
-            rw, rh = r["_raw"]["width"], r["_raw"]["height"]
-            size_ok = (abs(max(rw, rh) - long_px) <= 0.20 * long_px
-                       and abs(min(rw, rh) - short_px) <= 0.20 * short_px)
-
-            # Orientierung: aus der Einzeldetektion, wenn deren Groesse passt,
-            # sonst aus der Rolle.
-            # Bild-Orientierung entscheidet: auf 209 Referenzbildern stimmt die Crop-Orientierung
-            # in 208 Faellen mit der des Bildes ueberein (die Einzeldetektion lag in 12 Faellen
-            # falsch: Querformat-Box in Hochformatbild). Nur bei fast quadratischem Bild
-            # (Mittelformat 6x6) zaehlt weiter die Detektion bzw. die Rolle.
-            if abs(iw - ih) > 0.1 * max(iw, ih):
-                portrait = ih > iw
-            else:
-                portrait = (rh > rw) if size_ok else (not film_landscape)
-            w = min(int(round(short_px if portrait else long_px)), iw)
-            h = min(int(round(long_px if portrait else short_px)), ih)
-
-            raw_cx = r["_raw"]["x"] + rw / 2
-            raw_cy = r["_raw"]["y"] + rh / 2
-            pos_ok = (cx_rel is None
-                      or (abs(raw_cx / iw - cx_rel) < 0.12
-                          and abs(raw_cy / ih - cy_rel) < 0.12))
-            if size_ok and pos_ok or cx_rel is None:
-                cx, cy = raw_cx, raw_cy
-            else:
-                cx, cy = cx_rel * iw, cy_rel * ih
-
-            x = int(round(max(0, min(iw - w, cx - w / 2))))
-            y = int(round(max(0, min(ih - h, cy - h / 2))))
-
-            # Teure lokale Einpassung (Bildladen + Kantensuche) erst nach
-            # der Filmschleife und parallel ueber alle Bilder ausfuehren -
-            # hier nur die Start-Box + die Werte fuer die Konfidenz merken.
-            plans.append({
-                "r": r, "x": x, "y": y, "w": w, "h": h, "portrait": portrait,
-                "long_px": long_px, "short_px": short_px, "rw": rw, "rh": rh,
-                "film_trust": film_trust, "n": n,
-                "mad_long": mad_long, "mad_short": mad_short,
-            })
-
-    if not plans:
-        return
-
-    items = [(load_paths.get(p["r"]["input_file"], p["r"]["input_file"]),
-             p["x"], p["y"], p["w"], p["h"]) for p in plans]
-    report(f"BATCHINFO consensus_refine={len(items)}")
-    with _process_pool(len(items)) as ex:
-        refined = list(ex.map(_consensus_worker, items, chunksize=1))
-
-    # Rollenweite Evidenz aus dem Einpassen: wie scharf die Kanten am Rahmen der Physik sind und wie weit sie ihn
-    # verschieben mussten. Stimmt die Groesse fuer die Rolle, liegen die Kanten ohne Zug in dieselbe Richtung.
-    roll_fit = defaultdict(list)
-    for p, res in zip(plans, refined):
-        try:
-            p["fit"] = tuple(res)
-        except Exception:
-            p["fit"] = (p["x"], p["y"], p["w"], p["h"], 0.0)
-        roll_fit[p["r"]["film"]].append((p["fit"][4], p["fit"][2] - p["w"], p["fit"][3] - p["h"]))
-    roll_ev = {f: {"edge": _median([v[0] for v in vs]),
-                   "pull": max(abs(_median([v[1] for v in vs])), abs(_median([v[2] for v in vs])))}
-               for f, vs in roll_fit.items()}
-
-    # Zweiter Durchlauf (Evidenz ueber die Rolle aufsummieren): zieht das Einpassen die Kanten bei den meisten Bildern
-    # einer Rolle in dieselbe Richtung, ist die Physik-Groesse fuer diese Rolle zu gross/klein. Die Groesse wird dann
-    # um den Median dieses Zugs angepasst (hoechstens ADAPT_MAX_PX zusaetzlich) und noch einmal eingepasst.
-    adapt_max = SCALE_CFG.get("adapt", 0)
-    if adapt_max:
-        redo = {}
-        for f, vs in roll_fit.items():
-            if not film_stats.get(f, {}).get("phys") or len(vs) < SCALE_CFG["adapt_min_n"]:
-                continue
-            dw, dh = _median([v[1] for v in vs]), _median([v[2] for v in vs])
-            dw, dh = max(-adapt_max, min(adapt_max, dw)), max(-adapt_max, min(adapt_max, dh))
-            if max(abs(dw), abs(dh)) >= SCALE_CFG["adapt_min_px"]:
-                redo[f] = (dw, dh)
-        idx = [i for i, p in enumerate(plans) if p["r"]["film"] in redo]
-        if idx:
-            items2 = []
-            for i in idx:
-                p = plans[i]
-                dw, dh = redo[p["r"]["film"]]
-                # Startgroesse = Ergebnis des ersten Durchlaufs der Rolle (Mediangroesse + Zug), Mitte wie eingepasst
-                w2, h2 = int(round(p["w"] + dw)), int(round(p["h"] + dh))
-                fx, fy, fw, fh, _ = p["fit"]
-                cx, cy = fx + fw / 2, fy + fh / 2
-                iw, ih = p["r"]["_img_w"], p["r"]["_img_h"]
-                w2, h2 = min(w2, iw), min(h2, ih)
-                x2 = int(round(max(0, min(iw - w2, cx - w2 / 2))))
-                y2 = int(round(max(0, min(ih - h2, cy - h2 / 2))))
-                p["w2"], p["h2"] = w2, h2
-                items2.append((load_paths.get(p["r"]["input_file"], p["r"]["input_file"]), x2, y2, w2, h2))
-            with _process_pool(len(items2)) as ex:
-                refined2 = list(ex.map(_consensus_worker, items2, chunksize=1))
-            for i, res2 in zip(idx, refined2):
-                p = plans[i]
-                p["fit"] = tuple(res2)
-                p["w"], p["h"] = p["w2"], p["h2"]
-            report(f"BATCHINFO scale_adapt rollen={len(redo)} bilder={len(idx)}")
-        refined = [p["fit"] for p in plans]
-
-    for p, res in zip(plans, refined):
-        r = p["r"]
-        try:
-            x, y, w, h, edge_score = res
-        except Exception as e:
-            report(f"WARN consensus {r.get('filename')}: {e}")
-            x, y, w, h, edge_score = p["x"], p["y"], p["w"], p["h"], 0.0
-
-        long_px, short_px = p["long_px"], p["short_px"]
-        r["x"], r["y"], r["width"], r["height"] = x, y, w, h
-        r["orientation"] = "Portrait" if p["portrait"] else "Landscape"
-
-        size_dev = (abs(max(p["rw"], p["rh"]) - long_px) / max(long_px, 1)
-                    + abs(min(p["rw"], p["rh"]) - short_px) / max(short_px, 1))
-        size_agree = max(0.0, 1.0 - size_dev)
-        # Konfidenz: Groessenuebereinstimmung mit dem Rollen-Konsens und Kantenklarheit, gedeckelt
-        # durch den Belichtungsfaktor (kontrastarme/unterbelichtete Bilder: die Kantensuche ist dort
-        # unzuverlaessig, auch bei hohem Groessen-/Kanten-Score).
-        # Geschichte: Mit 98 Referenzen (7 Filme) drueckte der Belichtungsdeckel richtige Crops
-        # nach gelb/rot ohne Praezisionsgewinn und wurde entfernt (Version size+edge-v2). Mit allen
-        # 209 Testfotos (9 Filme, alle von Hand gecroppt) kehrt sich das um: bei den Produktions-
-        # schwellen (gruen >= 0.5) sinken die falschen Gruenen von 11 auf 1 (139 statt 183 Gruene,
-        # Praezision 94.0 % -> 99.3 %; AUC 0.813 -> 0.848, ohne Film 34 0.802 -> 0.871). Nachvoll-
-        # ziehbar mit: tools/calibrate.py --loo --from-json <eval-Rohdaten>
-        # Version v4 (Rollen-Verlaesslichkeit, siehe ROLL_*): dazu 1662 darktable-Crops aus 62 weiteren Rollen
-        # (tools/eval_darktable_crops.py). Dort waren 18 % der Gruenen falsch (Praezision 79.7 %), obwohl die Bild-Konfidenz
-        # hoch war, weil ganze Rollen falsch lagen (falsches Seitenverhaeltnis aus Pass A, uneinheitliche Groessen).
-        # Mit dem Faktor: AUC 0.74 -> 0.85, Praezision der Gruenen 91.8 %; auf den 209 Handcrops unveraendert (99.3 %).
-        base_conf = 0.5 * size_agree + 0.5 * edge_score
-
-        # Unterbelichtete/kontrastarme Aufnahmen: Pass A findet dort kaum
-        # oder keine Bild/Rand-Grenze (siehe measure_image_aspect), was auch
-        # die Kantensuche in Pass B/Konsens unzuverlaessig macht - selbst bei
-        # hohem Groessen-/Kanten-Score. Ohne Bezug zu einer Referenz gibt
-        # es kein anderes Signal dafuer; die Konfidenz wird daher gedeckelt,
-        # statt den (moeglicherweise falschen) Crop als sicher zu markieren.
-        contrast = r.get("_exposure_contrast")
-        if contrast is None:
-            exposure_factor = 0.45
-        else:
-            contrast = float(contrast)
-            exposure_factor = min(1.0, max(0.45, 0.45 + 0.55 * (contrast - 8) / 22))
-        # Rollen-Verlaesslichkeit: Streuung der Roh-Groessen, Umfang des Cross-Film-Abgleichs, Abweichung des
-        # Konsens-Seitenverhaeltnisses vom gemessenen (siehe ROLL_* oben).
-        fs_ = film_stats.get(r["film"], {})
-        raw_l, raw_s = fs_.get("raw_long_px", long_px), fs_.get("raw_short_px", short_px)
-        clamp = max((raw_l - long_px) / max(raw_l, 1.0), (raw_s - short_px) / max(raw_s, 1.0), 0.0)
-        bucket_asp = fs_.get("bucket_aspect") or (long_px / max(short_px, 1.0))
-        aspect_dev = abs(long_px / max(short_px, 1.0) - bucket_asp) / bucket_asp
-        phys = fs_.get("phys")
-        if phys:
-            # Groesse aus dem Perforationstakt: Streuung/Abgleich/Seitenverhaeltnis der Roh-Detektionen sagen nichts mehr
-            # ueber die Rollengroesse, sondern die Guete der Takt-Messung. Hat die Rolle ihren Takt auf beiden Haelften
-            # bestaetigt, ist das die staerkere Evidenz und die Peakhoehe zaehlt nicht mehr.
-            roll_factor = _ramp(phys["score"], *ROLL_SCALE)
-            if phys.get("agree") is not None and phys["agree"] < SCALE_CFG["agree_strong"]:
-                roll_factor = 1.0
-        else:
-            # Ohne bestaetigten Massstab kommt die Groesse aus dem Pool der uebrigen Rollen. Der kann fuer eine ganze
-            # Rolle gleichmaessig danebenliegen, ohne dass Streuung oder Kantenschaerfe das zeigen (gemessen auf 62
-            # Rollen: 41 % Treffer gegen 93 %, und 61 % statt 96 % der Gruenen richtig) - daher gedeckelt.
-            roll_factor = roll_reliability(p["film_trust"], clamp, aspect_dev) * SCALE_CFG["no_scale_conf"]
-        conf = base_conf * exposure_factor * roll_factor
-
-        r["confidence"] = float(round(min(1.0, max(0.0, conf)), 3))
-        # Fuer die Konfidenz-Kalibrierung (tools/calibrate.py): die
-        # Einzelfaktoren unveraendert mitgeben, statt sie nur zur fertigen
-        # Zahl zu verrechnen.
-        r["_conf_parts"] = {
-            "size_agree": round(size_agree, 4),
-            "edge_score": round(float(edge_score), 4),
-            "film_trust": round(p["film_trust"], 4),
-            "exposure_factor": round(exposure_factor, 4),
-            "roll_factor": round(roll_factor, 4),
-        }
-        ev_ = roll_ev.get(r["film"])
-        if ev_:
-            r["_roll_evidence"] = {"edge": round(ev_["edge"], 4), "pull": round(ev_["pull"], 2),
-                                   "phys": bool(phys), "takt": round(phys["score"], 3) if phys else None,
-                                   "agree": (phys or {}).get("agree"),
-                                   "d_w": int(w - p["w"]), "d_h": int(h - p["h"])}
-        if roll_factor < 1.0:
-            weak = []
-            if p["film_trust"] < ROLL_TRUST[1]:
-                weak.append(reason("roll_spread", f"{p['film_trust']:.2f}"))
-            if clamp > ROLL_CLAMP[0]:
-                weak.append(reason("roll_clamp", f"{clamp * 100:.0f}"))
-            if aspect_dev > ROLL_ASPECT[0]:
-                weak.append(reason("roll_aspect", f"{aspect_dev * 100:.0f}"))
-            r.setdefault("reasons", []).extend(
-                [reason("roll_unsure", f"{roll_factor:.2f}")] + (weak or [reason("roll_vague")]))
-        if exposure_factor < 1.0:
-            r.setdefault("reasons", []).append(reason(
-                "low_contrast", term("unknown") if contrast is None else int(contrast), f"{exposure_factor:.2f}"))
-        r["conf_formula"] = "size+edge*exposure*roll-v4"
-        r.setdefault("reasons", []).append(reason(
-            "consensus", int(long_px), int(short_px), p["n"], int(p["mad_long"]), int(p["mad_short"])))
+    film_consensus.apply(results, film_scales or {}, fit, resolve_format, report or (lambda msg: None))
 
 
 # ─── Rahmenkanten je Rolle (frame_edges.py) ───────────────────────────────────
@@ -1947,7 +1403,7 @@ def apply_film_consensus(results, load_paths, report=None, film_scales=None):
 # 70 % bzw. 79 %. Die Konfidenz ist die schwaechste der vier Kanten: eine ungesehene Kante genuegt fuer einen
 # verschobenen Crop (Vergleich mit Mittelwerten je Achse: AUC 0,93 gegen 0,85).
 EDGES_FORMAT = "35mm"
-EDGES_MIN_ROLL = 0.3                # ohne Massstab: Rollen mit schwaecherer Evidenz gehen an die Kandidaten-Strategien
+EDGES_MIN_ROLL = 0.3                # ohne Massstab und Vorwissen: Rollen mit schwaecherer Evidenz gehen an die Kandidaten-Strategien
 EDGES_INSET = 0.005                 # Crop liegt um diesen Anteil der langen Rahmenkante innerhalb der Kante (9 px bei
                                     # 1820 px): die Handcrops liegen im Median 2 px weiter aussen, die darktable-Crops
                                     # 10 px weiter innen als die Kante; mit 9 px bleibt kein Filmrand im Crop
@@ -1955,29 +1411,9 @@ EDGE_SIDES = ("left", "top", "right", "bottom")      # Reihenfolge wie res["edge
 EDGE_PARTS = ("edge_left", "edge_top", "edge_right", "edge_bottom")
 
 
-def _inset_box(res, inset):
-    """Rahmen um den Abstand verkleinern; eine Kante am Dateirand bleibt dort."""
-    x0, y0 = res["x"], res["y"]
-    x1, y1 = x0 + res["width"], y0 + res["height"]
-    landscape = res["width"] >= res["height"]
-    dx, dy = inset if landscape else inset[::-1]
-
-    if x0 > 0:
-        x0 += dx
-    if x1 < res["img_w"]:
-        x1 -= dx
-    if y0 > 0:
-        y0 += dy
-    if y1 < res["img_h"]:
-        y1 -= dy
-    x0, y0 = int(round(x0)), int(round(y0))
-    return x0, y0, int(round(x1)) - x0, int(round(y1)) - y0
-
-
 def _edge_result(film, path, res, info):
     """Ergebnis eines Bildes aus der Rahmenkanten-Erkennung im Format der Batch-Ausgabe."""
-    inset = EDGES_INSET * info["long_px"]
-    x, y, w, h = _inset_box(res, (inset, inset))
+    x, y, w, h = frame_edges.inset_box(res, EDGES_INSET * info["long_px"])
     edges = res["edges"]
     weakest = min(range(4), key=lambda i: edges[i])
     aspect = info["W"] / max(info["H"], 1)
@@ -2009,7 +1445,7 @@ def _edge_result(film, path, res, info):
     }
 
 
-def _edges_pass(paths_by_film, load_paths, film_scales, report, tick):
+def _edges_pass(paths_by_film, load_paths, film_scales, report, tick, known=None):
     """Rahmenkanten-Erkennung fuer alle Rollen. -> ({film: [ergebnis je Bild]}, {film: aspect-eintrag})
 
     Rollen, fuer die sie nichts Tragfaehiges findet (kein Massstab und kaum Kantenpaare, etwa Mittelformat), fehlen im
@@ -2017,19 +1453,21 @@ def _edges_pass(paths_by_film, load_paths, film_scales, report, tick):
     rolls, back = {}, {}
     for film, paths in paths_by_film.items():
         sc = film_scales.get(film)
-        pitch = sc["pitch_frac"] if _scale_accepted(sc, len(paths)) else None
+        pitch = sc["pitch_frac"] if scale_accepted(sc, len(paths)) else None
         loads = [load_paths.get(p, p) for p in paths]
         back.update(zip(loads, paths))
         rolls[film] = (loads, pitch)
 
+    known = {film: frame_edges.outset_size(size, EDGES_INSET) for film, size in (known or {}).items()}
     n = sum(len(v[0]) for v in rolls.values())
     report(f"BATCHINFO frame_edges={n}")
     with _process_pool(n) as ex:
-        found = frame_edges.detect(rolls, lambda fn, items: ex.map(fn, items, chunksize=1), tick)
+        found = frame_edges.detect(rolls, lambda fn, items: ex.map(fn, items, chunksize=1), tick, known)
 
     results, aspects = {}, {}
     for film, (res, info) in found.items():
-        if not info.get("mm_px") and max(info["score_w"], info["score_h"]) < EDGES_MIN_ROLL:
+        if (not info.get("mm_px") and max(info["score_w"], info["score_h"]) < EDGES_MIN_ROLL
+                and not frame_edges.is_known(info, res[0], known.get(film))):
             report(f"BATCHINFO frame_edges film={film!r} zu wenig Evidenz "
                    f"({info['score_w']:.2f}/{info['score_h']:.2f}) -> Kandidaten-Strategien")
             continue
@@ -2042,14 +1480,15 @@ def _edges_pass(paths_by_film, load_paths, film_scales, report, tick):
 
 
 def compute_batch(image_paths, confidence_threshold, debug, default_format,
-                  report=None):
+                  report=None, load_paths=None, done=0, known=None):
     """Reine Rechen-Pipeline: Massstab -> Rahmenkanten je Rolle; was dort nicht aufgeht, laeuft ueber
     Pass A -> Film-Aspect -> Pass B -> Film-Konsens.
 
     Ohne Seiteneffekte (keine Queue, kein stdout). ``report(msg)`` erhaelt
     Fortschritts-/Info-Zeilen; Default schreibt sie nach stderr, wie es das
-    Lua-Backend erwartet. Liefert
-    ``{"film_aspects": {film: {...}}, "results": [...]}``.
+    Lua-Backend erwartet. RAWs wandelt der Aufrufer vorher um: ``load_paths`` nennt je Original das lesbare Bild,
+    ``done`` seine schon gemeldeten Schritte, ``known`` je Rolle die Groesse bekannter
+    Rollen fuer die Rahmenkanten (companion/known_rolls.py). Liefert ``{"film_aspects": {film: {...}}, "results": [...]}``.
     """
     import statistics as st
     from collections import defaultdict
@@ -2058,31 +1497,11 @@ def compute_batch(image_paths, confidence_threshold, debug, default_format,
         def report(msg):
             print(msg, file=sys.stderr, flush=True)
 
-    # RAW-Vorkonvertierung mit darktable-cli (kein zusaetzliches Python-Paket)
-    raw_paths = [p for p in image_paths
-                 if os.path.splitext(p)[1].lower() in RAW_EXTENSIONS]
-    n_export = 0
-    export_dir = None
-    load_paths = {}
-    if raw_paths:
-        dt_cli = find_darktable_cli()
-        if dt_cli:
-            n_export = len(raw_paths)
-            export_dir = tempfile.mkdtemp(prefix="autocrop_dt_")
-        else:
-            report("WARN: RAW-Dateien vorhanden, aber darktable-cli nicht "
-                   "im PATH gefunden")
+    # Fortschritt fuer den Darktable-Lua-Job (stderr -> io.popen-Pipe): zwei Durchlaeufe je Bild
+    load_paths = load_paths or {}
+    total_units = done + 2 * max(len(image_paths), 1)
 
-    # Fortschritt fuer Darktable-Lua-Job (stderr -> io.popen-Pipe):
-    # RAW-Export + zwei Durchlaeufe je Bild
-    total_units = 2 * max(len(image_paths), 1) + n_export
-
-    if export_dir:
-        report(f"BATCHINFO raw_export={n_export}")
-        load_paths = export_raws_via_darktable(
-            dt_cli, raw_paths, export_dir, total_units)
-
-    progress = {"done": n_export}
+    progress = {"done": done}
 
     def tick():
         # Rollen, die beide Wege durchlaufen, zaehlen nicht doppelt
@@ -2102,9 +1521,9 @@ def compute_batch(image_paths, confidence_threshold, debug, default_format,
         film = os.path.basename(os.path.dirname(os.path.abspath(path)))
         paths_by_film[film].append(os.path.abspath(path))
 
-    # === Massstab je Rolle aus der Perforation (optional; ohne film_scale.py oder ohne Takt geht es ohne) ===
+    # === Massstab je Rolle aus der Perforation (ohne Takt geht es ohne) ===
     film_scales = {}
-    if film_scale is not None and SCALE_CFG["enabled"]:
+    if SCALE_CFG["enabled"]:
         scale_items = [(f, _sample_paths([load_paths.get(p, p) for p in ps])) for f, ps in paths_by_film.items()]
         if scale_items:
             with _process_pool(len(scale_items)) as ex:
@@ -2113,7 +1532,7 @@ def compute_batch(image_paths, confidence_threshold, debug, default_format,
     # === Rahmenkanten je Rolle ===
     edge_results, film_aspects = {}, {}
     if frame_edges is not None and default_format == EDGES_FORMAT and paths_by_film:
-        edge_results, film_aspects = _edges_pass(paths_by_film, load_paths, film_scales, report, tick)
+        edge_results, film_aspects = _edges_pass(paths_by_film, load_paths, film_scales, report, tick, known)
     results = [r for rs in edge_results.values() for r in rs]
 
     # === Uebrige Rollen: Pass A, Aspekte messen (parallel ueber Bilder) ===
@@ -2195,11 +1614,36 @@ def compute_batch(image_paths, confidence_threshold, debug, default_format,
     for r in results:
         r["needs_review"] = r["confidence"] < confidence_threshold
 
-    # Temporaere darktable-Exporte aufraeumen
-    if export_dir:
-        shutil.rmtree(export_dir, ignore_errors=True)
-
     return {"film_aspects": film_aspects, "film_scales": film_scales, "results": results}
+
+
+def _convert_raws(image_paths, folder):
+    """Entwickelt die RAWs nach ``folder``. Liefert ({original: jpeg}, Zahl der RAWs)."""
+    from companion import export
+
+    raws = [p for p in image_paths if export.is_raw(p)]
+    if not raws:
+        return {}, 0
+    total = len(raws) + 2 * len(image_paths)
+    converted = {}
+    finished = itertools.count(1)
+    print(f"BATCHINFO raw_export={len(raws)}", file=sys.stderr, flush=True)
+
+    def on_done(path, out, error):
+        if not error:           # Fehler meldet export_many
+            converted[os.path.abspath(path)] = out
+        print(f"PROGRESS {next(finished)}/{total}", file=sys.stderr, flush=True)
+
+    # laufende Nummer im Namen: Kameras zaehlen je Film neu, IMG_1 gibt es in jeder Rolle
+    export.export_many([(p, p, os.path.join(folder, export.export_name(os.path.splitext(os.path.basename(p))[0], i)))
+                        for i, p in enumerate(raws)], on_done)
+    return converted, len(raws)
+
+
+def _compute_with_raws(image_paths, *settings):
+    with tempfile.TemporaryDirectory(prefix="autocrop_dt_") as folder:
+        load_paths, done = _convert_raws(image_paths, folder)
+        return compute_batch(image_paths, *settings, load_paths=load_paths, done=done)
 
 
 def _run_batch_pipeline(image_paths, t_yellow, t_green, debug, default_format):
@@ -2216,7 +1660,7 @@ def _run_batch_pipeline(image_paths, t_yellow, t_green, debug, default_format):
     # PID fuer den Abbruch-Knopf im Lua-Backend (kill -TERM <pid>)
     print(f"BATCHINFO pid={os.getpid()}", file=sys.stderr, flush=True)
 
-    batch = compute_batch(image_paths, t_yellow, debug, default_format)
+    batch = _compute_with_raws(image_paths, t_yellow, debug, default_format)
     results = batch["results"]
     film_aspects = batch["film_aspects"]
 
@@ -2236,13 +1680,7 @@ def _run_batch_pipeline(image_paths, t_yellow, t_green, debug, default_format):
         for r in results:
             if r.get("x") is None or r.get("width") is None:
                 continue
-            conf = r.get("confidence", 0.0)
-            if conf >= t_green:
-                band = "green"
-            elif conf >= t_yellow:
-                band = "yellow"
-            else:
-                band = "red"
+            band = r["band"] = group_of(r.get("confidence", 0.0), t_green, t_yellow)
             if band == "red":
                 existing.pop(r["filename"], None)
                 n_red += 1
@@ -2316,7 +1754,7 @@ def main():
     # Nur im --batch-Modus relevant: zweite (obere) Schwelle fuer die
     # gruen/gelb/rot-Queue-Einstufung (--confidence-threshold ist dort die
     # gelb/rot-Grenze). Default ebenfalls aus tools/calibrate.py.
-    parser.add_argument("--t-green", type=float, default=0.5)
+    parser.add_argument("--t-green", type=float, default=T_GREEN)
     parser.add_argument("--debug", action="store_true")
     parser.add_argument("--output", "-o", help="Debug-Visualisierung speichern")
     parser.add_argument("--dump-candidates", action="store_true",

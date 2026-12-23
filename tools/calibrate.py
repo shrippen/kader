@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Konfidenz-Kalibrierung anhand der 98 manuellen Referenz-Crops.
 
-Die Konfidenzformel in kader.py (0.45*size_agree +
+Die Konfidenzformel in film_consensus.py (0.45*size_agree +
 0.35*edge_score + 0.20*film_trust, dann * exposure_factor) war
 handgeschaetzt. Dieses Script fittet stattdessen eine logistische
 Regression auf denselben vier Faktoren gegen das tatsaechliche Ergebnis
-(Treffer/Fehltreffer bei 60px Toleranz) und schlaegt kalibrierte
+(Treffer nach crop_rating.is_hit) und schlaegt kalibrierte
 Gewichte + Gruen/Gelb-Schwellen vor.
 
 Gilt fuer die Kandidaten-Strategien (Rollen, die nicht ueber frame_edges.py laufen, etwa Mittelformat). Die
@@ -17,7 +17,7 @@ Punkte, das ist trivial).
 
 Nutzung:
   tools/calibrate.py                 # Gewichte + Schwellen vorschlagen
-  tools/calibrate.py --apply         # Vorschlag in kader.py
+  tools/calibrate.py --apply         # Vorschlag in film_consensus.py
                                       # eintragen (nur die Konstanten)
 """
 import argparse
@@ -29,16 +29,18 @@ import sys
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from eval import (PROJECT_DIR, REVIEWS, TOL_PX, film_images, run_pipeline,
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import crop_rating                                                  # noqa: E402
+from eval import (PROJECT_DIR, REVIEWS, film_images, run_pipeline,
                   collect_deltas, is_hit, load_ground_truth, load_splits)
 
-SCRIPT = os.path.join(PROJECT_DIR, "kader.py")
+SCRIPT = os.path.join(PROJECT_DIR, "film_consensus.py")
 FEATURES = ["size_agree", "edge_score", "film_trust", "exposure_factor"]
 
 
 def collect_samples():
     """(X, y) fuer alle Referenzbilder: X = Konfidenz-Einzelfaktoren,
-    y = 1 wenn |dW|,|dH| < TOL_PX (echter Treffer)."""
+    y = 1 bei einem Treffer (crop_rating.py)."""
     with open(REVIEWS) as f:
         reviews = json.load(f)
     gt_films = sorted({k.split("/", 1)[0] for k in reviews})
@@ -56,8 +58,7 @@ def collect_samples():
         parts = r.get("_conf_parts") if r else None
         if not r or r.get("x") is None or not parts or FEATURES[0] not in parts:
             continue
-        hit = (abs(r["width"] - mc["width"]) < TOL_PX
-               and abs(r["height"] - mc["height"]) < TOL_PX)
+        hit = crop_rating.is_hit(crop_rating.edge_deltas(r, mc))
         X.append([parts[f] for f in FEATURES])
         y.append(1.0 if hit else 0.0)
         keys.append(key)
@@ -134,7 +135,7 @@ def apply_to_source(w_named, bias, mu, sigma, t_green, t_yellow):
     src = src.replace(old, new)
     with open(SCRIPT, "w") as f:
         f.write(src)
-    print(f"kader.py aktualisiert (Gewichte einsortiert).")
+    print(f"film_consensus.py aktualisiert (Gewichte einsortiert).")
     print(f"Empfohlene Schwellen: --t-green {t_green:.3f} "
           f"--t-yellow {t_yellow:.3f}")
 
@@ -250,7 +251,7 @@ def main():
     ap.add_argument("--from-json", help="Pipeline-Rohdaten (tools/eval.py --json) statt neuem Lauf")
     ap.add_argument("--target", type=float, default=0.98, help="Ziel-Precision gruen (LOFO)")
     ap.add_argument("--apply", action="store_true",
-                    help="Kalibrierte Formel in kader.py eintragen")
+                    help="Kalibrierte Formel in film_consensus.py eintragen")
     ap.add_argument("--min-green-precision", type=float, default=0.95)
     ap.add_argument("--min-yellow-precision", type=float, default=0.80)
     args = ap.parse_args()

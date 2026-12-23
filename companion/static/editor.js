@@ -1,10 +1,12 @@
 // Detailansicht mit Crop-Editor: Ziehgriffe, Seitenverhaeltnis-Sperre, Kandidaten, Filmstreifen.
 import { api, thumbUrl } from './api.js';
-import { T, S, esc, reasonHtml } from './i18n.js';
+import { T, S, esc, reasonHtml, msgHtml } from './i18n.js';
 import { store, byId, isEditable, galleryOrder } from './store.js';
 import { guard, toast } from './ui.js';
+import { zoomControls, initZoom, disposeZoom, resetZoom, zoomStep, placeFrame, startPan, showImage } from './zoom.js';
 
 const MIN = 0.02;
+const BUTTON_LEFT = 0;
 const HANDLES = ['nw', 'n', 'ne', 'w', 'e', 'sw', 's', 'se'];
 const CAND_COLORS = ['blue', 'purple', 'aqua', 'green', 'red'];
 let hooks = { refresh: async () => {}, onClose: () => {} };
@@ -72,6 +74,7 @@ export function closeEditor() {
   flushSave();
   document.removeEventListener('keydown', onKey, true);
   window.removeEventListener('resize', layout);
+  disposeZoom();
   ed = null;
   prefetched.clear();
   el().hidden = true;
@@ -84,9 +87,8 @@ export function refreshEditor() {
   if (!ed) return;
   if (!byId(ed.id)) { closeEditor(); return; }
   if (ed.drag) return;                 // waehrend des Ziehens nichts ueberschreiben
-  const im = el().querySelector('#ed-img');
-  const src = thumbUrl(ed.id, BIG);
-  if (im && im.getAttribute('src') !== src) { im.src = src; layout(); }     // geradegestellt <-> Original
+  showImage();
+  layout();                             // geradegestellt <-> Original: anderes Seitenverhaeltnis
   renderSide();
   renderStrip();
   syncCrop();
@@ -95,10 +97,14 @@ export function refreshEditor() {
 
 function cur() { return byId(ed.id); }
 
+// Das gezeigte Bild fuer den Zoom: in BIG, gezoomt in der Groesse des Exports.
+function shown() {
+  return { id: ed.id, base: BIG, longEdge: Math.max(0, ...(cur().export_size || [])) };
+}
+
 // ── Aufbau ───────────────────────────────────────────────────────────────────
 
 function build() {
-  const img = cur();
   el().innerHTML = `
     <div class="editor-head">
       <h2 class="hud" id="ed-title"></h2>
@@ -123,6 +129,7 @@ function build() {
         <span id="ed-cand-chips" class="row"></span>
         <span class="toolbar-sep"></span>
         <div class="seg" role="group"><button type="button" data-act="lines" aria-pressed="true" title="${esc(S('lines_h'))}">${T('lines')}</button></div>
+        ${zoomControls()}
       </div>
       <div class="stage" id="ed-stage" aria-label="Crop">
         <div class="stage-frame" id="ed-frame">
@@ -132,24 +139,19 @@ function build() {
           <svg class="skewlines" id="ed-skewlines" viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true"></svg>
           <div id="ed-cands"></div>
           <div class="cropbox" id="ed-crop">${HANDLES.map((h) => `<i class="handle" data-h="${h}"></i>`).join('')}</div>
-          <span class="readout" id="ed-readout"></span>
         </div>
+        <span class="readout" id="ed-readout"></span>
       </div>
     </div>
     <aside class="editor-side" id="ed-side"></aside>
     <div class="strip" id="ed-strip" aria-label="Film"></div>`;
   const image = el().querySelector('#ed-img');
   image.addEventListener('load', layout);
-  image.src = thumbUrl(img.id, BIG);
   el().addEventListener('click', onClick);
-  el().addEventListener('change', (e) => {
-    const inp = e.target.closest('[data-deg]');
-    if (!inp) return;
-    const v = parseFloat(inp.value);
-    if (Number.isFinite(v) && Math.abs(v) <= 10) patch({ straighten: v === 0 ? null : { deg: v } });
-    else toast(T('skew_range'), 'error');
-  });
+  el().addEventListener('change', onChange);        // benannt: build() laeuft je Oeffnen, angehaengt wird nur einmal
   const stage = el().querySelector('#ed-stage');
+  initZoom(stage, { source: shown, relayout: layout });
+  showImage();
   stage.addEventListener('pointerdown', onDown);
   stage.addEventListener('pointermove', onMove);
   stage.addEventListener('pointerup', onUp);
@@ -175,8 +177,7 @@ function layout() {
   if (w <= 0 || h <= 0) return;
   let fw = w, fh = w / ar;
   if (fh > h) { fh = h; fw = h * ar; }
-  frame.style.width = `${Math.floor(fw)}px`;
-  frame.style.height = `${Math.floor(fh)}px`;
+  placeFrame(frame, Math.floor(fw), Math.floor(fh));
 }
 
 function renderStrip() {
@@ -210,7 +211,7 @@ function confPartsHtml(img) {
     const v = cp[k];
     const weak = k === weakest && vals.length > 1;
     return `<div class="progress"><div class="progress-head"><span>${T('cp_' + k)}${weak ? ` · ${T('cp_weakest')}` : ''}</span><span>${v.toFixed(2)}</span></div>
-      <div class="progress-bar"><i data-label="${v >= 0.7 ? 'green' : v >= 0.4 ? 'yellow' : 'red'}" style="--p:${Math.round(clamp(v) * 100)}%"></i></div></div>`;
+      <div class="progress-bar"><i data-label="${img.conf_part_groups[k]}" style="--p:${Math.round(clamp(v) * 100)}%"></i></div></div>`;
   }).join('');
   return `<div><div class="h-label" role="heading" aria-level="3">${T('conf_parts')}</div><div class="cp">${rows}</div><p class="field-hint">${T(edges ? 'conf_edges_h' : 'conf_parts_h')}</p></div>`;
 }
@@ -226,7 +227,7 @@ function refDevHtml(img) {
   if (!img.ref || store.s.mode !== 'folder') return '';
   const r = img.ref, f = (v) => (v > 0 ? '+' : '') + v;
   return `<div class="callout ${r.hit ? 'callout-ok' : 'callout-warn'}"><strong>${T('ref_dev')}: ${T(r.hit ? 'ref_hit' : 'ref_miss')}</strong>
-    <div class="field-hint">${T('ref_dev_v', f(r.dx), f(r.dy), f(r.dw), f(r.dh), r.tol)}</div></div>`;
+    <div class="field-hint">${T('ref_dev_v', f(r.left), f(r.top), f(r.right), f(r.bottom), r.tol)}</div></div>`;
 }
 
 const fmtDeg = (d) => `${d > 0 ? '+' : ''}${d.toFixed(2)}°`;
@@ -236,29 +237,25 @@ function skewHtml(img) {
   const sk = img.skew, locked = !isEditable();
   if (!sk || sk.deg == null) return `<div><div class="h-label" role="heading" aria-level="3">${T('skew')}</div><p class="field-hint">${T('skew_none')}</p></div>`;
   const sides = Object.entries(sk.sides || {}).map(([k, v]) => `${S('side_' + k)} ${fmtDeg(v)}`).join(' · ');
-  const strong = Math.abs(sk.deg) >= 0.5;
   const rows = `<div class="hud"><span>${T('skew_measured')} <b>${fmtDeg(sk.deg)}</b> ${sk.deg > 0 ? T('skew_cw') : T('skew_ccw')}</span>
-    <span>${T('skew_sure')} <b>${sk.conf.toFixed(2)}</b>${sk.conf < 0.4 ? ' · ' + T('skew_unsure') : ''}</span></div>
+    <span>${T('skew_sure')} <b>${sk.conf.toFixed(2)}</b>${sk.unsure ? ' · ' + T('skew_unsure') : ''}</span></div>
     <p class="field-hint">${esc(sides)}</p>`;
   let ctl;
-  const corrected = img.straighten != null && sk.straight && Math.abs(sk.straight.deg - img.straighten) < 0.15;
-  // Texte je Modus: darktable dreht selbst, Kalibrierung speichert den Winkel, eigenstaendig je nach Ziel
+  // Texte je Modus: darktable dreht selbst, Kalibrierung speichert den Winkel, eigenstaendig schreibt ihn das Ziel
   const sfx = { darktable: '', folder: '_folder', standalone: '_std' }[store.s.mode] ?? '';
   const onKey = { darktable: 'skew_on', folder: 'skew_on_folder', standalone: 'skew_on_std' }[store.s.mode] || 'skew_on';
   const target = sfx === '' ? 'skew_on_h' : `skew_on${sfx}_h`;
-  const noRotate = store.s.target && !store.s.target.straightens
-    ? `<p class="field-hint">${T('skew_no_target')}</p>` : '';
   if (img.straighten != null) {
     ctl = `<div class="callout callout-ok"><strong>${T(onKey)} ${fmtDeg(img.straighten)}</strong>
       <div class="row is-spaced">
         <label class="toolbar-label" for="ed-deg">${T('skew_angle')}</label>
         <input class="input deg-input" id="ed-deg" data-deg type="number" step="0.1" min="-10" max="10" value="${img.straighten}"${locked ? ' disabled' : ''}>
         <button type="button" class="btn btn-outline btn-sm" data-act="straighten-off"${locked ? ' disabled' : ''}>${T('skew_off')}</button></div>
-      <p class="field-hint">${T(target)}</p>${noRotate}
-      ${!img.manual_crop ? `<p class="field-hint">${T(corrected ? 'skew_corrected' : 'skew_transformed')}</p>` : ''}</div>`;
+      <p class="field-hint">${T(target)}</p>
+      ${!img.manual_crop ? `<p class="field-hint">${T(sk.corrected ? 'skew_corrected' : 'skew_transformed')}</p>` : ''}</div>`;
   } else {
-    ctl = `<button type="button" class="btn ${strong ? 'btn-accent' : 'btn-outline'} btn-sm" data-act="straighten-on"${locked ? ' disabled' : ''}>${S(sfx === '' ? 'skew_do' : 'skew_do_std', fmtDeg(sk.deg))}</button>
-      <p class="field-hint">${T(sfx === '' ? 'skew_off_h' : `skew_off${sfx}_h`)}</p>${noRotate}`;
+    ctl = `<button type="button" class="btn ${sk.noted ? 'btn-accent' : 'btn-outline'} btn-sm" data-act="straighten-on"${locked ? ' disabled' : ''}>${S(sfx === '' ? 'skew_do' : 'skew_do_std', fmtDeg(sk.deg))}</button>
+      <p class="field-hint">${T(sfx === '' ? 'skew_off_h' : `skew_off${sfx}_h`)}</p>`;
   }
   return `<div><div class="h-label" role="heading" aria-level="3">${T('skew')}</div>${rows}${ctl}</div>`;
 }
@@ -285,7 +282,7 @@ function renderSide() {
     <div><div class="h-label" role="heading" aria-level="3">${T('decision')}</div>
       <div class="seg seg-fill" role="group" data-key="decision">${dec('', 'keep_open')}${dec('accept', 'accept')}${dec('skip', 'skip')}</div></div>
     ${prop ? `<div class="callout callout-warn"><strong>${T('proposal')}</strong>
-      ${prop.error ? esc(prop.error) : `${prop.confidence != null ? prop.confidence.toFixed(3) : ''} ${esc(prop.method || '')}`}
+      ${prop.error ? msgHtml(prop.error) : `${prop.confidence != null ? prop.confidence.toFixed(3) : ''} ${esc(prop.method || '')}`}
       <div class="row is-spaced">
         ${prop.crop ? `<button type="button" class="btn btn-accent btn-sm" data-act="prop-accept"${locked ? ' disabled' : ''}>${T('accept')}</button>` : ''}
         <button type="button" class="btn btn-outline btn-sm" data-act="prop-discard"${locked ? ' disabled' : ''}>${T('discard_proposals')}</button></div></div>` : ''}
@@ -299,7 +296,7 @@ function renderSide() {
     ${skewHtml(img)}
     ${confPartsHtml(img)}
     ${reasons ? `<div><div class="h-label" role="heading" aria-level="3">${T('reasons')}</div><ul class="reasons">${reasons}</ul></div>` : ''}
-    <p class="toolbar-label">${T('k_move')}<br>${T('k_group')}<br>${T('k_accept')}</p>`;
+    <p class="toolbar-label">${T('k_move')}<br>${T('k_group')}<br>${T('k_accept')}<br>${T('k_zoom')}<br>${T('k_pan')}</p>`;
   const film = store.s.film_aspects && store.s.film_aspects[img.film];
   el().querySelector('[data-ratio="film"]').disabled = !film;
 }
@@ -437,8 +434,16 @@ export function dragCrop(mode, c0, dx, dy, rho, W, H) {
   return [clamp(l), clamp(t), clamp(r), clamp(b)];
 }
 
+function onChange(e) {
+  const inp = e.target.closest('[data-deg]');
+  if (!inp) return;
+  const v = parseFloat(inp.value);
+  if (Number.isFinite(v) && Math.abs(v) <= 10) patch({ straighten: v === 0 ? null : { deg: v } });
+  else toast(T('skew_range'), 'error');
+}
+
 function onDown(e) {
-  if (!ed || !isEditable()) return;
+  if (!ed || startPan(e) || e.button !== BUTTON_LEFT || !isEditable()) return;
   const h = e.target.closest('.handle');
   const box = e.target.closest('.cropbox');
   if (!h && !box) return;
@@ -502,8 +507,7 @@ function go(delta) {
   el().querySelector('#ed-cands').innerHTML = '';
   el().querySelector('#ed-cand-chips').innerHTML = '';
   el().querySelectorAll('[data-ratio]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.ratio === 'free')));
-  const im = el().querySelector('#ed-img');
-  im.src = thumbUrl(id, BIG);
+  resetZoom(); showImage();
   renderSide(); renderStrip(); syncCrop(); layout();
   prefetch();
 }
@@ -595,7 +599,7 @@ function onKey(e) {
     e.preventDefault();
     const img = cur();
     const W = img.export_size ? img.export_size[0] : 1000, H = img.export_size ? img.export_size[1] : 1000;
-    const step = e.shiftKey ? 10 : 1;
+    const step = zoomStep(e.shiftKey ? 10 : 1);
     ed.crop = dragCrop(e.altKey ? 'se' : 'move', ed.crop, arrows[0] * step / W, arrows[1] * step / H, e.altKey ? ratioValue() : null, W, H);
     drawCrop();
     saveSoon();

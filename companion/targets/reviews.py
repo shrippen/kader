@@ -3,12 +3,13 @@ import json
 import os
 
 from . import Target, REVIEWS
-from ..session import crop_to_pixels, read_json, straight_size
+from ..crops import crop_to_pixels
+from ..files import read_json
+from ..straight import straight_size
 
 
 class ReviewsTarget(Target):
     name = REVIEWS
-    straightens = True      # Referenz im Originalrahmen plus Winkel
     calibration = True
 
     def apply(self, session, plan):

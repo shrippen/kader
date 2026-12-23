@@ -7,10 +7,12 @@ zeigt es einen Filmstreifen als Ladeleiste, danach die Kennzahlen (Farben wie di
 import os
 import subprocess
 import sys
+import threading
 import webbrowser
 
-from . import kante_tokens, programs
-from .session import read_json
+from . import kante_tokens, programs, updates
+from .messages import msg, say, show
+from .files import read_json
 
 POLL_MS = 500
 MAX_CELLS = 60                 # mehr Bilder: ein Feld steht fuer mehrere
@@ -22,11 +24,11 @@ COL = {  # Kante roles (generated tokens); primary action = yellow fill, info = 
     "info": _K["cyan"], "primary": _K["primary"],
     "primary_h": _K["yellow_hi"], "aqua": _K["aqua"], "yellow": _K["yellow"], "red": _K["danger"],
 }
-STAGE_TEXT = {"export": "RAW-Entwicklung", "detect": "Erkennung", "skew": "Schräglage wird gemessen"}
-STOP_TEXT = {"quit": "Beendet.", "idle": "Wegen Leerlauf beendet.", "signal": "Beendet."}
+STAGE_TEXT = {"export": msg("win_stage_export"), "detect": msg("stage_detect"), "skew": msg("win_stage_skew")}
+STOP_TEXT = {"quit": msg("stopped"), "idle": msg("stopped_idle"), "signal": msg("stopped")}
 # Ziele, deren Ergebnis ein Programm beim Oeffnen des Ordners liest: Knopf "In ... oeffnen"
-EDITORS = {"darktable_xmp": (programs.DARKTABLE, "darktable öffnen"),
-           "rawtherapee": (programs.RAWTHERAPEE, "RawTherapee öffnen")}
+EDITORS = {"darktable_xmp": (programs.DARKTABLE, "darktable"),
+           "rawtherapee": (programs.RAWTHERAPEE, "RawTherapee")}
 FONT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "vendor", "fonts")
 
 
@@ -69,9 +71,9 @@ def editor_for(target, find_gui=None):
     """(Knopftext, argv) fuer das Programm, das das Ergebnis dieses Ziels liest, oder None."""
     if target not in EDITORS:
         return None
-    name, label = EDITORS[target]
+    name, app_name = EDITORS[target]
     argv = (find_gui or programs.find_gui)(name)
-    return (label, argv) if argv else None
+    return (say("win_open_app", app_name), argv) if argv else None
 
 
 def strip_cells(snap):
@@ -79,6 +81,40 @@ def strip_cells(snap):
     n = max(1, min(snap["total"], MAX_CELLS))
     filled = int(snap.get("frac", 1.0) * n + 1e-9)
     return [i < filled for i in range(n)]
+
+
+def analysis_view(snap):
+    """(Zeile zum Schritt, Zahl der Bilder) waehrend der Analyse."""
+    total = snap["total"]
+    stage = show(STAGE_TEXT.get(snap["stage"], msg("win_analysis")))
+    if snap["stage"] != "skew":
+        stage = say("win_of", stage, snap["images_done"], total)
+    return stage, say("win_pictures_one" if total == 1 else "win_pictures_many", total)
+
+
+def ready_view(snap):
+    """(Plakette, Kennzahlen [(Wert, Name, Farbe)], Hinweis) nach der Analyse."""
+    look = snap["yellow"] + snap["red"]
+    hint = say("win_look_one" if look == 1 else "win_look_many", look) if look else say("win_all_sure")
+
+    def tone(n, color):
+        return color if n else COL["fg3"]                     # Null ist kein Signal
+    facts = [(snap["green"], say("green"), tone(snap["green"], COL["aqua"])),
+             (snap["yellow"], say("yellow"), tone(snap["yellow"], COL["yellow"])),
+             (snap["red"], say("red"), tone(snap["red"], COL["red"])),
+             (snap["total"], say("total"), COL["fg0"])]
+    return say("ready"), facts, hint
+
+
+def result_view(snap):
+    """(Plakette, Kennzahlen, Hinweis) nach "Fertig"."""
+    failed = snap["mode"] == "failed" or bool(snap["error"])
+    facts = [(snap["ok"], say("win_written"), COL["aqua"]),
+             (snap["skipped"], say("skipped"), COL["red"] if snap["skipped"] else COL["fg3"]),
+             (snap["error"], say("errors").capitalize(), COL["red"] if snap["error"] else COL["fg3"]),
+             (snap["total"], say("total"), COL["fg0"])]
+    hint = show(snap.get("message")) or (say("win_details") if failed else "")
+    return say("win_error" if failed else "win_done"), facts, hint
 
 
 def _register_fonts():
@@ -143,6 +179,8 @@ class Window:
         self.unit = tkfont.Font(root, font=self.f["body"]).measure("0")
         self.width = self.unit * 50
         self.mode = None
+        self.update = None          # Antwort von updates.check(), aus dem Hintergrund
+        self.update_changes, self.update_lock = [], threading.Lock()
 
         body_f = tk.Frame(root, bg=COL["bg"], padx=self.unit * 3, pady=self.unit * 2)
         body_f.pack(fill="both", expand=True)
@@ -162,19 +200,20 @@ class Window:
         self._build_strip()
         self._build_facts()
         if not app.loopback_only:
-            tk.Label(body_f, text=f"Im Netzwerk erreichbar ({app.bind}) – nur der Token schützt den Zugriff.",
+            tk.Label(body_f, text=say("win_network", app.bind),
                      font=self.f["body"], bg=COL["bg"], fg=COL["red"], wraplength=self.width,
                      justify="left").pack(fill="x", pady=(self.unit, 0))
 
-        btns = tk.Frame(body_f, bg=COL["bg"])
+        self.update_row = tk.Frame(body_f, bg=COL["bg"])
+        self.btns = btns = tk.Frame(body_f, bg=COL["bg"])
         btns.pack(fill="x", pady=(self.unit * 3, 0))
         self.primary = tk.Button(btns, font=self.f["btn"], relief="flat", bd=0, highlightthickness=0,
                                  padx=self.unit * 2, pady=self.unit // 2, cursor="hand2", fg=COL["bar"],
                                  activeforeground=COL["bar"])
         self.primary.pack(side="left")
-        self.quit_btn = self._outline(btns, "Beenden", self.quit)
+        self.quit_btn = self._outline(btns, say("win_quit"), self.quit)
         self.quit_btn.pack(side="right")
-        self.browser_btn = self._outline(btns, "Browser", self.open_browser)
+        self.browser_btn = self._outline(btns, say("win_browser"), self.open_browser)
         self.editor = None
         root.protocol("WM_DELETE_WINDOW", self.quit)
         root.update_idletasks()
@@ -274,11 +313,11 @@ class Window:
                 self.primary.configure(text=self.editor[0], bg=COL["primary"], activebackground=COL["primary_h"],
                                        command=self.open_editor)
             else:
-                self.primary.configure(text="Ausgabeordner öffnen", bg=COL["primary"],
+                self.primary.configure(text=say("win_open_out"), bg=COL["primary"],
                                        activebackground=COL["primary_h"], command=self.open_out)
             self.browser_btn.pack(side="right", padx=(0, self.unit))
         else:
-            self.primary.configure(text="Im Browser öffnen", bg=COL["primary"], activebackground=COL["primary_h"],
+            self.primary.configure(text=say("win_open_browser"), bg=COL["primary"], activebackground=COL["primary_h"],
                                    command=self.open_browser)
             self.browser_btn.pack_forget()
 
@@ -291,33 +330,63 @@ class Window:
         mode = snap["mode"]
         if mode == "analysis":
             self.path.configure(text=snap["folder"])
-            stage = STAGE_TEXT.get(snap["stage"], "Analyse")
-            self.stage.configure(text=stage if snap["stage"] == "skew"
-                                 else f"{stage} · {snap['images_done']} von {snap['total']}")
-            self.count.configure(text=f"{snap['total']} Bilder")
+            stage, count = analysis_view(snap)
+            self.stage.configure(text=stage)
+            self.count.configure(text=count)
             self._draw_strip(strip_cells(snap))
         elif mode == "ready":
             self.path.configure(text=snap["folder"])
-            self._badge("Bereit", COL["info"])
-            look = snap["yellow"] + snap["red"]
-            hint = (f"{look} {'Bild braucht' if look == 1 else 'Bilder brauchen'} einen Blick im Browser."
-                    if look else "Alle Bilder sicher erkannt – im Browser mit Fertig abschließen.")
-            def tone(n, color):
-                return color if n else COL["fg3"]                     # Null ist kein Signal
-            self._set_facts([(snap["green"], "grün", tone(snap["green"], COL["aqua"])),
-                             (snap["yellow"], "gelb", tone(snap["yellow"], COL["yellow"])),
-                             (snap["red"], "rot", tone(snap["red"], COL["red"])),
-                             (snap["total"], "gesamt", COL["fg0"])], hint)
+            badge, facts, hint = ready_view(snap)
+            self._badge(badge, COL["info"])
+            self._set_facts(facts, hint)
         else:
             self.path.configure(text="→ " + snap["out"])
             failed = mode == "failed" or bool(snap["error"])
-            self._badge("Fehler" if failed else "Fertig", COL["red"] if failed else COL["aqua"])
-            self._set_facts([(snap["ok"], "geschrieben", COL["aqua"]),
-                             (snap["skipped"], "übersprungen", COL["red"] if snap["skipped"] else COL["fg3"]),
-                             (snap["error"], "Fehler", COL["red"] if snap["error"] else COL["fg3"]),
-                             (snap["total"], "gesamt", COL["fg0"])],
-                            snap.get("message") or ("Details in der Web-UI." if failed else ""),
-                            COL["red"] if failed else COL["fg2"])
+            badge, facts, hint = result_view(snap)
+            self._badge(badge, COL["red"] if failed else COL["aqua"])
+            self._set_facts(facts, hint, COL["red"] if failed else COL["fg2"])
+
+    # -- Update-Hinweis ---------------------------------------------------------
+
+    def ask_update(self, change=None):
+        """Aendert auf Wunsch und fragt nach, beides im Hintergrund (Netz); poll() zeigt das Ergebnis, denn Tk gehoert
+        dem Hauptthread."""
+        self.update_changes.append(change)
+
+        def ask():
+            with self.update_lock:          # der Reihe nach: der letzte Klick gilt
+                due = self.update_changes.pop(0)
+                if due:
+                    due()
+                self.update = updates.check()
+        threading.Thread(target=ask, daemon=True).start()
+
+    def show_update(self):
+        state, self.update = self.update, None
+        if not state or not state["allowed"]:
+            return
+        tk = self.tk
+        for old in self.update_row.winfo_children():
+            old.destroy()
+        if state["hint"]:
+            self._show_hint(**state["hint"])
+        self.update_on = tk.BooleanVar(self.root, state["enabled"])
+        tk.Checkbutton(self.update_row, text=say("win_update_check"), variable=self.update_on, font=self.f["body"],
+                       bg=COL["bg"], fg=COL["fg2"], activebackground=COL["bg"], activeforeground=COL["fg0"],
+                       selectcolor=COL["bg"], highlightthickness=0, bd=0,
+                       command=lambda: self.ask_update(lambda on=self.update_on.get(): updates.set_enabled(on)),
+                       ).pack(side="bottom", anchor="w")
+        self.update_row.pack(fill="x", pady=(self.unit * 2, 0), before=self.btns)
+
+    def _show_hint(self, version, url):
+        row = self.tk.Frame(self.update_row, bg=COL["bg"])
+        row.pack(fill="x", pady=(0, self.unit))
+        self.tk.Label(row, text=say("win_update", version), font=self.f["body"], bg=COL["bg"],
+                      fg=COL["info"]).pack(side="left")
+        self._outline(row, say("win_update_hide"),
+                      lambda: self.ask_update(lambda: updates.hide(version))).pack(side="right")
+        self._outline(row, say("win_update_open"),
+                      lambda: webbrowser.open(url)).pack(side="right", padx=(0, self.unit))
 
     # -- Aktionen -------------------------------------------------------------
 
@@ -344,7 +413,7 @@ class Window:
 
     def poll(self):
         if self.app.stop_reason is not None:
-            text = STOP_TEXT.get(self.app.stop_reason, "Beendet.")
+            text = show(STOP_TEXT.get(self.app.stop_reason, msg("stopped")))
             self.hint.configure(text=text)
             self.hint.pack(fill="x", pady=(int(self.unit * 1.5), 0))
             self.stage.configure(text=text)
@@ -352,6 +421,7 @@ class Window:
             return
         try:
             self.show(snapshot(self.app))
+            self.show_update()
         except Exception:       # noqa: BLE001 - Anzeige darf den Server nie mitreissen
             pass
         self.root.after(POLL_MS, self.poll)
@@ -359,5 +429,6 @@ class Window:
 
 def run(app):
     w = Window(app)
+    w.ask_update()
     w.poll()
     w.root.mainloop()

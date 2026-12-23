@@ -18,7 +18,8 @@ import time
 import webbrowser
 
 from . import kante_tokens
-from .session import read_json
+from .messages import msg, say, show
+from .files import read_json
 
 POLL_S = 0.25
 OPEN_MSG_S = 3.0
@@ -29,8 +30,12 @@ YELLOW, CYAN, GREEN, RED = _K["yellow"], _K["cyan"], _K["aqua"], _K["danger"]
 MUTED, TRACK = _K["fg3"], _K["bg2"]
 PHASE_STYLE = {"analyzing": YELLOW, "reviewing": YELLOW, "locked": CYAN,
               "applied": GREEN, "apply_failed": RED}
-PHASE_LABEL = {"analyzing": "Analysiere", "reviewing": "Pruefen", "locked": "Gesperrt",
-              "applied": "Angewendet", "apply_failed": "Fehler"}
+PHASE_LABEL = {"analyzing": msg("tui_phase_analyzing"), "reviewing": msg("tui_phase_reviewing"),
+              "locked": msg("tui_phase_locked"), "applied": msg("tui_phase_applied"),
+              "apply_failed": msg("tui_phase_failed")}
+STAGE_LABEL = {"export": msg("tui_stage_export"), "detect": msg("stage_detect"), "skew": msg("tui_stage_skew")}
+STOP_LABEL = {"quit": msg("stopped"), "idle": msg("stopped_idle"),
+              "parent": msg("tui_parent"), "signal": msg("stopped")}
 
 
 def unavailable_reason():
@@ -64,20 +69,22 @@ def _renderable(app, message=None):
     head = Table.grid(padding=(0, 2), expand=True)
     head.add_column(); head.add_column(justify="right")
     head.add_row(Text(st["session"], style=MUTED),
-                Text(PHASE_LABEL.get(phase, phase), style=f"bold {PHASE_STYLE.get(phase, _K['fg1'])}"))
+                Text(show(PHASE_LABEL.get(phase, phase)), style=f"bold {PHASE_STYLE.get(phase, _K['fg1'])}"))
     tgt = st["target"]
-    tgt_line = f"Ziel: {tgt['name']}" + (f"  ->  {tgt['out']}" if tgt.get("out") else "")
+    tgt_line = say("tui_target", tgt["name"]) + (f"  ->  {tgt['out']}" if tgt.get("out") else "")
     head.add_row(Text(tgt_line, style=MUTED, overflow="ellipsis", no_wrap=True), "")
 
     counts = Table.grid(padding=(0, 2))
-    counts.add_row(Text(f"{n['green']} gruen", style=GREEN), Text(f"{n['yellow']} gelb", style=YELLOW),
-                  Text(f"{n['red']} rot", style=RED), Text(f"{n['apply']} anwenden", style="bold"),
-                  Text(f"{n['total']} gesamt", style=MUTED))
+    counts.add_row(Text(f"{n['green']} {say('green')}", style=GREEN),
+                  Text(f"{n['yellow']} {say('yellow')}", style=YELLOW),
+                  Text(f"{n['red']} {say('red')}", style=RED),
+                  Text(f"{n['apply']} {say('tui_apply')}", style="bold"),
+                  Text(f"{n['total']} {say('total')}", style=MUTED))
 
     body = [head, counts]
     if prog.get("busy"):
         total = prog.get("total") or 1
-        stage = {"export": "RAW-Export", "detect": "Erkennung", "skew": "Schraeglage"}.get(prog.get("stage"), prog.get("stage") or "")
+        stage = show(STAGE_LABEL.get(prog.get("stage"), prog.get("stage")))
         body.append(Text(f"{stage}: {prog.get('done', 0)}/{prog.get('total', 0)}"))
         body.append(ProgressBar(total=total, completed=prog.get("done", 0), style=TRACK,
                                 complete_style=YELLOW, finished_style=GREEN))
@@ -86,23 +93,23 @@ def _renderable(app, message=None):
         imgs = list((res.get("images") or {}).values())
         cnt = lambda k: sum(1 for i in imgs if i.get("status") == k)   # noqa: E731
         if res.get("message"):
-            body.append(Text(res["message"], style=RED))
+            body.append(Text(show(res["message"]), style=RED))
         if imgs:
-            body.append(Text(f"OK: {cnt('ok')}  Uebersprungen: {cnt('skipped')}  Fehler: {cnt('error')}"))
+            body.append(Text(f"OK: {cnt('ok')}  {say('skipped').capitalize()}: {cnt('skipped')}  "
+                             f"{say('errors').capitalize()}: {cnt('error')}"))
     else:
-        body.append(Text("Bereit.", style=MUTED))
+        body.append(Text(say("ready") + ".", style=MUTED))
 
     body.append(Panel(Align.center(Text(app.url, style=f"bold underline {CYAN}")),
-                      title="In einem Browser oeffnen", border_style=CYAN, padding=(0, 1)))
+                      title=say("tui_url"), border_style=CYAN, padding=(0, 1)))
     if not app.loopback_only:
         # Steht dauerhaft hier, nicht nur einmal beim Start: der Alt-Screen der TUI verdeckt jede
         # Ausgabe von davor, solange sie laeuft - genau dann muss der Hinweis sichtbar bleiben.
-        body.append(Panel(Text(f"Im Netzwerk erreichbar ({app.bind}). Nur der Token oben "
-                               "schuetzt den Zugriff - nicht in unsicheren Netzen freigeben.",
-                               style=f"bold {RED}"), border_style=RED, padding=(0, 1)))
+        body.append(Panel(Text(say("tui_network", app.bind), style=f"bold {RED}"),
+                          border_style=RED, padding=(0, 1)))
     if message:
         body.append(Text(message, style=f"italic {YELLOW}"))
-    body.append(Text("O  Browser oeffnen      Q  Server beenden", style=MUTED))
+    body.append(Text(say("tui_keys"), style=MUTED))
 
     return Panel(Group(*body), title="[bold] Kader [/]", border_style=YELLOW, padding=(1, 2))
 
@@ -150,16 +157,12 @@ def run(app):
                 if key == "q":
                     app.stop("quit")
                 elif key == "o":
-                    message = ("Browser geoeffnet." if webbrowser.open(app.url)
-                              else "Kein Browser hier gefunden - URL oben in einem anderen Geraet oeffnen.")
+                    message = say("tui_opened" if webbrowser.open(app.url) else "tui_no_browser")
                     message_until = time.time() + OPEN_MSG_S
                 if message and time.time() > message_until:
                     message = None
                 live.update(_renderable(app, message), refresh=True)
-            live.update(_renderable(app, {
-                "quit": "Beendet.", "idle": "Wegen Leerlauf beendet.",
-                "parent": "Elternprozess beendet, Server stoppt.", "signal": "Beendet.",
-            }.get(app.stop_reason, "Beendet.")), refresh=True)
+            live.update(_renderable(app, show(STOP_LABEL.get(app.stop_reason, msg("stopped")))), refresh=True)
             time.sleep(0.6)
     finally:
         stop_evt.set()

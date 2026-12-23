@@ -29,6 +29,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, PROJECT_DIR)
 
 import feedback_report as fr           # noqa: E402
+from companion import crops, files   # noqa: E402
 from companion import session as sess   # noqa: E402
 
 LONG_EDGE = 2000
@@ -73,11 +74,11 @@ def build(sessions, images_dir, out_path, films=None, long_edge=LONG_EDGE):
 
 def _detected_px(r, w, h):
     # der erkannte Crop steht nur in state.json; collect() liefert ihn nicht direkt -> nachladen
-    st = sess.read_json(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(r["export_path"]))),
+    st = files.read_json(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(r["export_path"]))),
                                      "state.json"))
     for img in st["images"].values():
         if img.get("path") == r["path"]:
-            return sess.crop_to_pixels(img["detected"]["crop"], w, h)
+            return crops.crop_to_pixels(img["detected"]["crop"], w, h)
     raise KeyError(r["path"])
 
 

@@ -49,8 +49,8 @@ Folgen für diese Roadmap:
 
 ## Ausgangslage: warum "grün" trotzdem falsch sein kann
 
-Die aktuelle Konfidenzformel (`apply_film_consensus()` in
-`kader.py`):
+Die aktuelle Konfidenzformel (`rate_image()` in
+`film_consensus.py`):
 
 ```
 conf = 0.45 * size_agree + 0.35 * edge_score + 0.20 * film_trust
@@ -185,7 +185,7 @@ sortiert):
       Einzelbilder hin).
       **Erledigt, anders als vermutet:** `film_trust` trennt Treffer und Fehltreffer schlechter als der Zufall (AUC 0.32; falsche Crops sind oft „einig falsch“). Ein Anteil von Ausreißern pro Rolle als Plausibilitätsmaß hat kein Signal (AUC 0.52). Deshalb geht `film_trust` nicht mehr in die Konfidenz ein (bleibt als Diagnosefaktor sichtbar).
 - [x] Cross-Film-Clamp (aktuell nur "nach oben" gedeckelt, siehe
-      `MIN_POOL_SUPPORT`/`CLAMP_TOL` in `apply_film_consensus()`) auf
+      `MIN_POOL_SUPPORT`/`CLAMP_TOL` in `film_consensus.py`) auf
       Plausibilität für *Position*, nicht nur Größe, prüfen - aktuell wird
       nur eine zu große Konsens-Größe korrigiert, eine falsche Position
       (z. B. konstant zu weit links) auf der ganzen Rolle würde nicht
@@ -318,7 +318,7 @@ Totalausfälle sind damit fast alle erkannt.
   3 % zusammen. Pool-Schwelle 1,00–1,02 statt 1,03: gleich gut.
 
 **Empfehlung / offen:**
-- [ ] **Vorwissen aus bekannten Rollen speichern** (löst die Einzelrollen-Schwäche): die Größen bestätigter Rollen
+- [x] **Vorwissen aus bekannten Rollen speichern** (`companion/known_rolls.py`; an den Testfotos noch zu messen) (löst die Einzelrollen-Schwäche): die Größen bestätigter Rollen
       (reviews.json, akzeptierte Crops, ggf. darktable-Crops) als Pool für neue Läufe ablegen, ähnlich einer Bibliothek
       „Rohgröße → Rahmengröße". Offline: Rohschätzung + Korrektur aus den 10 ähnlichsten bekannten Rollen bringt 41 von 65
       Rollen auf ±45 px (ohne Korrektur 28).

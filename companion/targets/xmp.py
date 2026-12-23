@@ -1,13 +1,19 @@
 """Adobe-XMP-Sidecar (Lightroom Classic, Camera Raw, Bridge): ``<name>.xmp`` neben dem RAW.
 
-Geschrieben werden ``crs:HasCrop``, ``crs:CropLeft/Top/Right/Bottom`` (normiert), ``crs:CropAngle=0``
+Geschrieben werden ``crs:HasCrop``, ``crs:CropLeft/Top/Right/Bottom`` (normiert), ``crs:CropAngle``
 und das Farblabel ``xmp:Label`` (Red/Yellow/Green). Vorhandene Sidecars werden ergaenzt, alles
 andere darin bleibt stehen.
 
 Grenzen (siehe README):
 - Die Crop-Werte liegen laut Annahme in der Sensorlage (vor der EXIF-Drehung); die Orientierung
   wird aus der RAW-Datei gelesen. Gegen Lightroom nicht geprueft.
-- Kein Geradestellen: der Crop wird achsparallel im Originalrahmen uebertragen.
+- Winkel: ``CropAngle`` = gemessene Schraeglage (+ = Inhalt im Uhrzeigersinn verdreht). Links/Oben und
+  Rechts/Unten sind dann zwei gegenueberliegende Ecken des gedrehten Crops, gemessen im ungedrehten Bild:
+
+      CropLeft/CropTop  *----___
+                       /        ----*      So liest es darktables Lightroom-Import
+                      *----___     /       (src/develop/lightroom.c, 5.6.1); mit darktable 4.6.1
+                              ----*  CropRight/CropBottom      geprueft, gegen Lightroom selbst nicht.
 - Lightroom liest Sidecars nur fuer proprietaere RAWs, nicht fuer JPEG/TIFF/DNG (die tragen
   XMP in der Datei); solche Bilder werden uebersprungen. Lightroom uebernimmt geaenderte
   Sidecars erst mit "Metadaten aus Datei lesen".
@@ -17,8 +23,11 @@ import re
 import xml.etree.ElementTree as ET
 
 from . import Target, skip_message
+from .. import messages
 from ..export import is_raw
-from ..orientation import crop_to_stored, raw_orientation
+from ..messages import MessageError, msg
+from ..orientation import MIRRORED, SWAPPED, crop_to_stored, raw_orientation
+from ..straight import point_from_straight
 
 NS = {
     "x": "adobe:ns:meta/",
@@ -75,12 +84,12 @@ class XmpTarget(Target):
         path = img["path"]
         ok, _ = self.compatible(img)
         if not ok:
-            return {"status": "skipped", "message": "XMP-Sidecar nur fuer proprietaere RAWs"}
+            return {"status": "skipped", "message": msg("note_xmp_raw_only")}
         side = sidecar_path(path)
         if e.get("skip_reason"):
             return {"status": "skipped", "message": skip_message(e)}
         if not e.get("changed") and os.path.exists(side):
-            return {"status": "ok", "message": "unveraendert"}
+            return {"status": "ok", "message": msg("note_unchanged")}
 
         notes = []
         values = {("xmp", "Label"): LABEL_NAMES[e["label"]],
@@ -88,23 +97,29 @@ class XmpTarget(Target):
         if e["apply"]:
             orient = raw_orientation(path)
             if orient is None:
-                notes.append("Orientierung unbekannt, als normal angenommen")
-            l, t, r, b = crop_to_stored(session.orig_crop(img), orient)
-            values.update({("crs", "HasCrop"): "True", ("crs", "CropLeft"): _num(l),
-                           ("crs", "CropTop"): _num(t), ("crs", "CropRight"): _num(r),
-                           ("crs", "CropBottom"): _num(b), ("crs", "CropAngle"): "0"})
-            if e.get("angle"):
-                notes.append(f"Winkel {e['angle']:+.2f} Grad nicht uebertragen")
+                notes.append(msg("note_orient_unknown"))
+            values.update(crop_values(e["crop"], e.get("angle"), img.get("export_size"), orient))
         elif e.get("was_applied"):
             values[("crs", "HasCrop")] = "False"
-            notes.append("Crop entfernt")
+            notes.append(msg("note_crop_removed"))
 
         try:
             write_sidecar(side, values)
-        except (OSError, ET.ParseError) as ex:
-            return {"status": "error", "message": f"{os.path.basename(side)}: {ex}"}
+        except (OSError, ET.ParseError, MessageError) as ex:
+            return {"status": "error", "message": msg("err_file", os.path.basename(side), messages.of(ex))}
         status = "ok" if e["apply"] else "skipped"
-        return {"status": status, **({"message": "; ".join(notes)} if notes else {})}
+        return {"status": status, **({"message": notes} if notes else {})}
+
+
+def crop_values(crop, deg, size, orient):
+    """``crs``-Werte fuer einen Crop im geradegestellten Bild (Anzeigelage), siehe oben."""
+    l, t, r, b = crop_to_stored(crop, orient)
+    if deg and size:
+        stored = size[::-1] if orient in SWAPPED else size
+        deg = -deg if orient in MIRRORED else deg
+        (l, t), (r, b) = (point_from_straight(p, stored, deg) for p in ((l, t), (r, b)))
+    edges = {"CropLeft": l, "CropTop": t, "CropRight": r, "CropBottom": b, "CropAngle": deg or 0.0}
+    return {("crs", "HasCrop"): "True", **{("crs", name): _num(v) for name, v in edges.items()}}
 
 
 def _num(v):
@@ -129,7 +144,7 @@ def update_xmp(text, values):
     for end in _ROOT_END.finditer(text):
         pass
     if not start or not end:
-        raise ET.ParseError("kein xmpmeta/rdf:RDF gefunden")
+        raise MessageError("err_no_xmp_root")
     head, body, tail = text[:start.start()], text[start.start():end.end()], text[end.end():]
 
     for prefix, uri in _namespaces(body).items():
@@ -143,7 +158,7 @@ def update_xmp(text, values):
     if not descs:
         rdf_root = root if root.tag == rdf + "RDF" else root.find(rdf + "RDF")
         if rdf_root is None:
-            raise ET.ParseError("kein rdf:RDF gefunden")
+            raise MessageError("err_no_rdf")
         descs = [ET.SubElement(rdf_root, rdf + "Description", {rdf + "about": ""})]
 
     # vorhandene Werte (als Attribut oder als Kind-Element) entfernen, dann am ersten Description setzen

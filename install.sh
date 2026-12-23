@@ -111,14 +111,11 @@ if [ -f "$SCRIPT_DIR/kader.py" ]; then
     cp "$SCRIPT_DIR/kader.py" "$PLUGIN_DIR/"
     chmod +x "$PLUGIN_DIR/kader.py"
     echo "  ✓ ${PLUGIN_DIR}/kader.py"
-    if [ -f "$SCRIPT_DIR/film_scale.py" ]; then
-        cp "$SCRIPT_DIR/film_scale.py" "$PLUGIN_DIR/"
-        echo "  ✓ ${PLUGIN_DIR}/film_scale.py"
-    fi
-    if [ -f "$SCRIPT_DIR/frame_edges.py" ]; then
-        cp "$SCRIPT_DIR/frame_edges.py" "$PLUGIN_DIR/"
-        echo "  ✓ ${PLUGIN_DIR}/frame_edges.py"
-    fi
+    # Module neben kader.py, die Erkennung und Companion einbinden
+    for MODULE in film_scale.py frame_edges.py film_consensus.py crop_reasons.py crop_rating.py; do
+        cp "$SCRIPT_DIR/$MODULE" "$PLUGIN_DIR/"
+        echo "  ✓ ${PLUGIN_DIR}/${MODULE}"
+    done
 else
     echo "  ✗ kader.py nicht gefunden"
     exit 1

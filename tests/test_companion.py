@@ -21,7 +21,7 @@ import urllib.request
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from companion import export as exp            # noqa: E402
+from companion import crops, export as exp, files, messages, straight, view   # noqa: E402
 from companion import session as sess           # noqa: E402
 from companion.server import make_server        # noqa: E402
 from companion.sources import folder_job        # noqa: E402
@@ -52,38 +52,38 @@ def make_session(tmp, confs=(0.9, 0.4, 0.1), mode="darktable"):
 
 class CropMathTest(unittest.TestCase):
     def test_roundtrip(self):
-        c = sess.crop_from_pixels(48, 87, 1211, 1809, 1333, 2000)
-        px = sess.crop_to_pixels(c, 1333, 2000)
+        c = crops.crop_from_pixels(48, 87, 1211, 1809, 1333, 2000)
+        px = crops.crop_to_pixels(c, 1333, 2000)
         self.assertLessEqual(abs(px["x"] - 48), 1)
         self.assertLessEqual(abs(px["width"] - 1211), 1)
         self.assertLessEqual(abs(px["height"] - 1809), 1)
 
     def test_clamp_and_reject(self):
-        self.assertEqual(sess.clamp_crop([-1, 0, 2, 1]), [0.0, 0.0, 1.0, 1.0])
-        with self.assertRaises(sess.SessionError):
-            sess.clamp_crop([0.5, 0.5, 0.5, 0.9])
-        with self.assertRaises(sess.SessionError):
-            sess.clamp_crop("abc")
+        self.assertEqual(crops.clamp_crop([-1, 0, 2, 1]), [0.0, 0.0, 1.0, 1.0])
+        with self.assertRaises(messages.SessionError):
+            crops.clamp_crop([0.5, 0.5, 0.5, 0.9])
+        with self.assertRaises(messages.SessionError):
+            crops.clamp_crop("abc")
 
 
 class StraightenMathTest(unittest.TestCase):
     def test_canvas_matches_darktable_ashift(self):
         # in darktable 5.6.1 gemessen: Rotation 5 Grad auf 1333x2000 (ohne Zuschnitt) -> 1502x2108
-        w, h = sess.straight_size((1333, 2000), 5)
+        w, h = straight.straight_size((1333, 2000), 5)
         self.assertLess(abs(w - 1502), 1.0)      # darktable schneidet ab (2108.57 -> 2108)
         self.assertLess(abs(h - 2108), 1.0)
 
     def test_roundtrip_and_center(self):
         c = [0.05, 0.07, 0.95, 0.93]
-        t = sess.crop_to_straight(c, (1333, 2000), 4.0)
-        back = sess.crop_from_straight(t, (1333, 2000), 4.0)
+        t = straight.crop_to_straight(c, (1333, 2000), 4.0)
+        back = straight.crop_from_straight(t, (1333, 2000), 4.0)
         for a, b in zip(c, back):
             self.assertAlmostEqual(a, b, places=3)
         self.assertAlmostEqual((t[0] + t[2]) / 2, 0.5, places=3)   # Mitte bleibt in der Mitte
 
     def test_zero_angle_is_identity(self):
         c = [0.1, 0.2, 0.8, 0.9]
-        self.assertEqual(sess.crop_to_straight(c, (3000, 2000), 0.0), c)
+        self.assertEqual(straight.crop_to_straight(c, (3000, 2000), 0.0), c)
 
 
 class SessionTest(unittest.TestCase):
@@ -102,7 +102,7 @@ class SessionTest(unittest.TestCase):
         det = list(self.s.image(101)["detected"]["crop"])
         self.s.patch_images([101], {"crop": [0.2, 0.2, 0.8, 0.8]})
         self.s.patch_images([101], {"straighten": {"deg": 3.0}})
-        img = self.s.public_image(self.s.image(101))
+        img = view.image(self.s, self.s.image(101))
         self.assertEqual(img["straighten"], 3.0)
         self.assertNotEqual(img["crop"], [0.2, 0.2, 0.8, 0.8])          # in den gedrehten Rahmen umgerechnet
         self.assertNotEqual(img["detected_crop"], det)
@@ -110,7 +110,7 @@ class SessionTest(unittest.TestCase):
         entries, _ = self.s.build_plan()
         self.assertEqual({e["id"]: e["angle"] for e in entries}[101], 3.0)
         self.assertTrue(self.s.undo("session"))
-        img = self.s.public_image(self.s.image(101))
+        img = view.image(self.s, self.s.image(101))
         self.assertIsNone(img["straighten"])
         for a, b in zip(img["crop"], [0.2, 0.2, 0.8, 0.8]):
             self.assertAlmostEqual(a, b, places=3)
@@ -118,11 +118,11 @@ class SessionTest(unittest.TestCase):
     def test_straighten_auto_uses_measured_skew_and_validates(self):
         self.s.image(101)["detected"]["skew"] = {"deg": -1.4, "conf": 0.9}
         self.s.patch_images([101, 102], {"straighten": {"deg": "auto"}})     # 102: nichts gemessen
-        self.assertEqual(self.s.public_image(self.s.image(101))["straighten"], -1.4)
-        self.assertIsNone(self.s.public_image(self.s.image(102))["straighten"])
-        with self.assertRaises(sess.SessionError):
+        self.assertEqual(view.image(self.s, self.s.image(101))["straighten"], -1.4)
+        self.assertIsNone(view.image(self.s, self.s.image(102))["straighten"])
+        with self.assertRaises(messages.SessionError):
             self.s.patch_images([101], {"straighten": {"deg": 25}})
-        with self.assertRaises(sess.SessionError):
+        with self.assertRaises(messages.SessionError):
             self.s.patch_images([101], {"straighten": {"deg": "x"}})
 
     def test_tilt_is_applied_by_default_and_can_be_switched_off(self):
@@ -185,30 +185,30 @@ class SessionTest(unittest.TestCase):
         for call in (lambda: self.s.patch_images([101], {"group": "red"}),
                      lambda: self.s.set_settings({"t_green": 0.9}),
                      lambda: self.s.undo("session")):
-            with self.assertRaises(sess.SessionError) as cm:
+            with self.assertRaises(messages.SessionError) as cm:
                 call()
             self.assertEqual(cm.exception.status, 409)
 
     def test_plan_is_atomic_and_consistent(self):
         self.s.finish()
-        plan = sess.read_json(self.s.path("plan.json"))
+        plan = files.read_json(self.s.path("plan.json"))
         self.assertEqual(plan["phase"], "locked")
         self.assertTrue(plan["complete"])
-        self.assertEqual(plan["plan_sha256"], sess.content_hash(plan["images"]))
+        self.assertEqual(plan["plan_sha256"], files.content_hash(plan["images"]))
         self.assertEqual([e["apply"] for e in plan["images"]], [True, True, False])
         self.assertEqual([e["label"] for e in plan["images"]], ["green", "yellow", "red"])
         self.assertFalse([f for f in os.listdir(self.s.dir) if ".tmp." in f])
 
     def test_finish_twice_rejected(self):
         self.s.finish()
-        with self.assertRaises(sess.SessionError):
+        with self.assertRaises(messages.SessionError):
             self.s.finish()
 
     def test_changed_source_file_is_skipped(self):
         with open(self.s.image(101)["path"], "ab") as f:
             f.write(b"more")                                  # Datei nach dem Export veraendert
         self.s.finish()
-        e = {x["id"]: x for x in sess.read_json(self.s.path("plan.json"))["images"]}
+        e = {x["id"]: x for x in files.read_json(self.s.path("plan.json"))["images"]}
         self.assertFalse(e[101]["apply"])
         self.assertEqual(e[101]["skip_reason"], "changed")
         self.assertTrue(e[102]["apply"])
@@ -216,7 +216,7 @@ class SessionTest(unittest.TestCase):
     def write_result(self, status="ok", revision=None, ids=(101, 102, 103)):
         atomic = {"revision": revision or self.s.revision, "status": status,
                   "images": {str(i): {"status": "ok"} for i in ids}}
-        sess.atomic_write_json(self.s.path("result.json"), atomic)
+        files.atomic_write_json(self.s.path("result.json"), atomic)
 
     def test_apply_reopen_and_diff(self):
         self.s.finish()
@@ -225,7 +225,7 @@ class SessionTest(unittest.TestCase):
         self.write_result()
         self.s.refresh_from_disk()
         self.assertEqual(self.s.phase, "applied")
-        self.assertEqual(sess.read_json(self.s.path("applied.json"))["revision"], 1)
+        self.assertEqual(files.read_json(self.s.path("applied.json"))["revision"], 1)
 
         self.s.reopen()
         self.assertEqual((self.s.phase, self.s.revision), ("reviewing", 2))
@@ -233,7 +233,7 @@ class SessionTest(unittest.TestCase):
         self.assertTrue(os.path.exists(self.s.path("plan-rev1.json")))
         self.s.patch_images([101], {"crop": [0.2, 0.2, 0.8, 0.8]})   # nur ein Bild aendern
         self.s.finish()
-        plan = sess.read_json(self.s.path("plan.json"))
+        plan = files.read_json(self.s.path("plan.json"))
         self.assertEqual(plan["revision"], 2)
         self.assertEqual({e["id"]: e["changed"] for e in plan["images"]},
                          {101: True, 102: False, 103: False})       # nur die Differenz
@@ -253,7 +253,7 @@ class SessionTest(unittest.TestCase):
         self.assertEqual(self.s.phase, "reviewing")
 
     def test_reopen_only_when_locked_or_applied(self):
-        with self.assertRaises(sess.SessionError):
+        with self.assertRaises(messages.SessionError):
             self.s.reopen()
 
     def test_state_survives_restart(self):
@@ -825,196 +825,6 @@ class ConfPartsTest(unittest.TestCase):
         self.assertEqual(line["export_size"], [3000, 2000])
 
 
-class FeedbackReportTest(unittest.TestCase):
-    """tools/feedback_report.py: Korrekturrate je Gruppe, falsches Gruen, Ground-Truth-Export."""
-
-    def setUp(self):
-        sys.path.insert(0, os.path.join(ROOT, "tools"))
-        import feedback_report
-        self.fr = feedback_report
-        self.tmp = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, self.tmp, True)
-        self.root = os.path.join(self.tmp, "root")
-
-    def session(self, confs, phase="applied", corrections=None, parts=None):
-        imgs = []
-        for i, c in enumerate(confs, start=1):
-            p = os.path.join(self.tmp, "Film X", f"img{i}.arw")
-            os.makedirs(os.path.dirname(p), exist_ok=True)
-            open(p, "wb").write(b"x")
-            det = detected(c)
-            if parts:
-                det["conf_parts"] = parts
-            imgs.append({"id": i, "path": p, "detected": det, "export_size": [3000, 2000]})
-        s = sess.Session.create({"images": imgs}, self.root)
-        s.mark_analysis_done()
-        for iid, crop in (corrections or {}).items():
-            s.patch_images([iid], {"crop": crop})
-        s.state["phase"] = phase
-        s.save()
-        return s
-
-    def report(self):
-        sessions = self.fr.load_sessions(sess.list_sessions(self.root))
-        rows = self.fr.collect(sessions)
-        return rows, self.fr.summarize(rows), sessions
-
-    def test_rates_and_false_green(self):
-        # detected = (0.1,0.1,0.9,0.9) -> 2400x1600 px. Korrekturen: 1 winzig (Treffer), 2 stark (zu weit)
-        parts = {"size_agree": 0.9, "edge_score": 0.2, "film_trust": 0.8, "exposure_factor": 1.0}
-        self.session([0.9, 0.8, 0.7, 0.4, 0.1], corrections={
-            1: [0.1, 0.1, 0.905, 0.9],          # ~15 px Unterschied: innerhalb der Toleranz
-            2: [0.1, 0.25, 0.9, 0.9]}, parts=parts)   # 300 px in der Hoehe: falsches Gruen
-        rows, summ, _ = self.report()
-        g = summ["groups"]["green"]
-        self.assertEqual((g["n"], g["corrected"], g["bad"]), (3, 2, 1))
-        self.assertEqual(summ["groups"]["yellow"]["n"], 1)
-        self.assertEqual(summ["groups"]["red"]["n"], 1)
-        self.assertEqual([r["file"] for r in summ["false_green"]], ["img2.arw"])
-        self.assertEqual(summ["weak_factor"], {"edge_score": 1})
-        self.assertEqual(dict(summ["symptoms"]), {"Groesse+Position": 1})   # Oberkante 300 px versetzt und Hoehe falsch
-
-    def test_shifted_crop_is_caught_by_strict_check(self):
-        # gleiche Groesse, aber 200 px verschoben: eval.py-Kriterium (nur Breite/Hoehe) sagt "Treffer"
-        self.session([0.9], corrections={1: [0.1 + 200 / 3000, 0.1, 0.9 + 200 / 3000, 0.9]})
-        rows, summ, _ = self.report()
-        self.assertTrue(rows[0]["size_hit"])
-        self.assertFalse(rows[0]["strict_hit"])
-        self.assertEqual(rows[0]["symptom"], "Position bei richtiger Groesse")
-        self.assertEqual(len(summ["false_green"]), 1)
-
-    def test_dedupe_prefers_finished_session(self):
-        first = self.session([0.9], phase="applied", corrections={1: [0.1, 0.3, 0.9, 0.9]})
-        time.sleep(1.1)                                   # spaetere, aber unfertige Sitzung
-        self.session([0.9], phase="reviewing")
-        rows, summ, sessions = self.report()
-        self.assertEqual(len(sessions), 2)
-        self.assertEqual(summ["total"], 1)
-        self.assertEqual(rows[0]["session"], first.state["session"])
-        self.assertTrue(rows[0]["corrected"])
-
-    def test_group_moves_and_export_gt(self):
-        s = self.session([0.9, 0.1], corrections={1: [0.1, 0.3, 0.9, 0.9]})
-        s.state["phase"] = "reviewing"
-        s.patch_images([2], {"group": "green"})
-        s.state["phase"] = "applied"
-        s.save()
-        rows, summ, _ = self.report()
-        self.assertEqual(dict(summ["moves"]), {"red->green": 1})
-        out = os.path.join(self.tmp, "gt.json")
-        self.assertEqual(self.fr.export_gt(rows, out), 1)
-        gt = json.load(open(out))["Film X/img1.arw"]
-        self.assertEqual(gt["manual_crop"], {"x": 300, "y": 600, "width": 2400, "height": 1200})
-        self.assertEqual(gt["export_size"], [3000, 2000])
-
-
-class FolderReferenceTest(unittest.TestCase):
-    """Ordnermodus als Algorithmus-Test: Referenz-Abweichung, bestaetigte Crops, Rollenfilter."""
-
-    def setUp(self):
-        self.tmp = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, self.tmp, True)
-
-    def session(self, items, reviews_path=None):
-        imgs = []
-        for i, (conf, manual) in enumerate(items, start=1):
-            p = os.path.join(self.tmp, "Film 9", f"i{i}.jpg")
-            os.makedirs(os.path.dirname(p), exist_ok=True)
-            open(p, "wb").write(b"x")
-            it = {"id": i, "path": p, "export": p, "export_size": [2000, 3000],
-                  "detected": detected(conf, (0.1, 0.1, 0.9, 0.9))}
-            if manual:
-                it["manual"] = {"crop": manual}
-            imgs.append(it)
-        job = {"mode": "folder", "images": imgs, "reviews": reviews_path}
-        s = sess.Session.create(job, os.path.join(self.tmp, "root"))
-        s.mark_analysis_done()
-        return s
-
-    def test_reference_deviation_and_summary_by_group(self):
-        # detected 0.1..0.9 -> 1600x2400 px; Toleranz bei 3000 px langer Kante = 90 px
-        s = self.session([
-            (0.9, [0.1, 0.1, 0.9, 0.9]),                 # gruen, exakt -> Treffer
-            (0.9, [0.1, 0.1, 0.9, 0.7]),                 # gruen, Hoehe 600 px zu klein -> Abweichung
-            (0.4, [0.1, 0.1, 0.895, 0.9]),               # gelb, ~10 px -> Treffer
-            (0.1, None)])                                # rot, keine Referenz
-        pub = {i["id"]: i for i in s.public_state()["images"]}
-        self.assertTrue(pub[1]["ref"]["hit"])
-        self.assertFalse(pub[2]["ref"]["hit"])
-        self.assertEqual(pub[2]["ref"]["dh"], 600)
-        self.assertGreater(pub[2]["ref"]["score"], 1)
-        self.assertIsNone(pub[4]["ref"])
-        ref = s.public_state()["summary"]["ref"]
-        self.assertEqual((ref["n"], ref["hits"]), (3, 2))
-        self.assertEqual(ref["by_group"]["green"], {"n": 2, "hits": 1})
-        self.assertEqual(ref["by_group"]["yellow"], {"n": 1, "hits": 1})
-
-    def test_straightened_reference_is_written_in_original_frame_with_tilt(self):
-        rp = os.path.join(self.tmp, "reviews.json")
-        s = self.session([(0.9, None)], rp)
-        s.patch_images([1], {"straighten": {"deg": 4.0}})
-        crop_straight = s.effective_crop(s.image(1))                      # Vorgabe im geraden Bild
-        s.patch_images([1], {"crop": crop_straight})
-        s.finish()
-        rv = json.load(open(rp))["Film 9/i1.jpg"]
-        self.assertEqual(rv["tilt_deg"], 4.0)
-        self.assertEqual(rv["manual_crop_straight"]["crop"], crop_straight)
-        # Rueckrechnung ins Original: Mitte und Groesse des erkannten Crops (0.1..0.9)
-        self.assertAlmostEqual(rv["manual_crop"]["x"], 200, delta=4)
-        self.assertAlmostEqual(rv["manual_crop"]["width"], 1600, delta=4)
-        # ohne Geradestellen: keine Tilt-Felder
-        s2 = self.session([(0.9, None)], os.path.join(self.tmp, "r2.json"))
-        s2.patch_images([1], {"decision": "accept"})
-        s2.finish()
-        self.assertNotIn("tilt_deg", json.load(open(os.path.join(self.tmp, "r2.json")))["Film 9/i1.jpg"])
-
-    def test_corrected_detection_is_used_when_straightened(self):
-        s = self.session([(0.9, None)])
-        s.image(1)["detected"]["skew"] = {"deg": 3.0, "conf": 0.9,
-                                          "straight": {"deg": 3.0, "crop": [0.2, 0.2, 0.8, 0.8], "edge": 0.9}}
-        s.patch_images([1], {"straighten": {"deg": "auto"}})
-        self.assertEqual(s.effective_crop(s.image(1)), [0.2, 0.2, 0.8, 0.8])
-        s.patch_images([1], {"straighten": {"deg": 3.5}})                # anderer Winkel: nur umgerechnet
-        self.assertNotEqual(s.effective_crop(s.image(1)), [0.2, 0.2, 0.8, 0.8])
-
-    def test_finish_writes_corrections_and_confirmed_crops(self):
-        rp = os.path.join(self.tmp, "reviews.json")
-        json.dump({"Film 9/i9.jpg": {"manual_crop": {"x": 1, "y": 2, "width": 3, "height": 4}}}, open(rp, "w"))
-        s = self.session([(0.9, None), (0.9, None), (0.9, None)], rp)
-        s.patch_images([1], {"decision": "accept"})                     # bestaetigt
-        s.patch_images([2], {"crop": [0.2, 0.2, 0.8, 0.8]})            # korrigiert
-        s.finish()
-        rv = json.load(open(rp))
-        self.assertEqual(rv["Film 9/i1.jpg"]["manual_crop"], {"x": 200, "y": 300, "width": 1600, "height": 2400})
-        self.assertTrue(rv["Film 9/i1.jpg"]["confirmed"])               # aus dem erkannten Crop
-        self.assertEqual(rv["Film 9/i2.jpg"]["manual_crop"], {"x": 400, "y": 600, "width": 1200, "height": 1800})
-        self.assertNotIn("confirmed", rv["Film 9/i2.jpg"])
-        self.assertNotIn("Film 9/i3.jpg", rv)                           # weder geprueft noch korrigiert
-        self.assertIn("Film 9/i9.jpg", rv)                              # bestehende Eintraege bleiben
-
-    def test_folder_job_films_filter_and_multiple_review_files(self):
-        root = os.path.join(self.tmp, "photos")
-        for film in ("Film 1", "Film 33", "Film 34"):
-            os.makedirs(os.path.join(root, film))
-            for n in ("a.jpg", "b.jpg"):
-                open(os.path.join(root, film, n), "wb").write(b"x")
-        job = folder_job(root, films=["33", "34"])
-        self.assertEqual({i["film"] for i in job["images"]}, {"Film 33", "Film 34"})
-        with self.assertRaises(sess.SessionError):
-            folder_job(root, films=["99"])
-        # zwei Referenzdateien: die erste gewinnt, die zweite ergaenzt
-        a, b = os.path.join(self.tmp, "a.json"), os.path.join(self.tmp, "b.json")
-        m = lambda x: {"manual_crop": {"x": x, "y": 0, "width": 10, "height": 10}}
-        json.dump({"Film 1/a.jpg": m(1)}, open(a, "w"))
-        json.dump({"Film 1/a.jpg": m(2), "Film 1/b.jpg": m(3)}, open(b, "w"))
-        with unittest.mock.patch("companion.sources.image_size", return_value=[100, 100]):
-            job = folder_job(root, reviews=[a, b], films=["1"])
-        by = {os.path.basename(i["path"]): i for i in job["images"]}
-        self.assertEqual(job["reviews"], a)
-        self.assertEqual(by["a.jpg"]["manual"]["crop"][0], 0.01)        # x=1 aus der ersten Datei
-        self.assertEqual(by["b.jpg"]["manual"]["crop"][0], 0.03)        # nur in der zweiten
-
-
 LUA = shutil.which("lua5.4") or shutil.which("lua")
 
 
@@ -1054,13 +864,12 @@ class LuaBridgeTest(unittest.TestCase):
             f.write(f'#!/bin/sh\necho "$1" >> {self.opened}\n')
         os.chmod(os.path.join(self.bin, "xdg-open"), 0o755)
 
-    def run_lua(self, action, locale=None, **extra):
+    def run_lua(self, action, locale=None, script=os.path.join(ROOT, "kader.lua"), **extra):
         env = dict(os.environ, KADER_CACHE=self.root, HARNESS_IMAGES=self.images, **extra,
                    **({"HARNESS_LOCALE": locale} if locale else {}),
                    HOME=self.tmp, PATH=self.bin + os.pathsep + os.environ["PATH"])
         os.makedirs(os.path.join(self.tmp, ".cache", "darktable"), exist_ok=True)
-        p = subprocess.run([LUA, os.path.join(ROOT, "tests", "lua_harness.lua"),
-                            os.path.join(ROOT, "kader.lua"), action],
+        p = subprocess.run([LUA, os.path.join(ROOT, "tests", "lua_harness.lua"), script, action],
                            env=env, capture_output=True, text=True, timeout=90)
         self.assertEqual(p.returncode, 0, p.stderr)
         return json.loads(p.stdout.strip().splitlines()[-1])
@@ -1078,7 +887,7 @@ class LuaBridgeTest(unittest.TestCase):
         out = self.run_lua("apply", locale="de_DE.UTF-8")
         self.assertEqual(sorted(x["id"] for x in out["styles"]), [101, 102])
         self.assertEqual(out["styles"][0]["crop"], [0.1, 0.1, 0.9, 0.9])
-        res = sess.read_json(self.s.path("result.json"))     # gueltiges JSON, keine Kommazahlen
+        res = files.read_json(self.s.path("result.json"))     # gueltiges JSON, keine Kommazahlen
         self.assertEqual(res["status"], "ok")
 
     def test_apply_after_finish_sets_crops_labels_and_result(self):
@@ -1090,7 +899,7 @@ class LuaBridgeTest(unittest.TestCase):
         self.assertTrue(crops[101]["enabled"])
         lab = {x["id"]: x for x in out["labels"]}
         self.assertTrue(lab[101]["green"] and lab[102]["yellow"] and lab[103]["red"])
-        res = sess.read_json(self.s.path("result.json"))
+        res = files.read_json(self.s.path("result.json"))
         self.assertEqual((res["revision"], res["status"]), (1, "ok"))
         self.assertEqual(res["images"]["101"]["status"], "ok")
         self.s.refresh_from_disk()
@@ -1113,7 +922,7 @@ class LuaBridgeTest(unittest.TestCase):
         self.assertEqual(st[101]["crop"], [0.2, 0.2, 0.8, 0.8])
         self.assertFalse(st[102]["enabled"])                         # zuvor angewendet, jetzt wieder aus
         self.assertNotIn(103, st)                                    # unveraendert: nicht angefasst
-        self.assertEqual(sess.read_json(self.s.path("result.json"))["revision"], 2)
+        self.assertEqual(files.read_json(self.s.path("result.json"))["revision"], 2)
 
     def test_straighten_sets_rotation_and_crop_in_one_style(self):
         self.s.patch_images([101], {"straighten": {"deg": 2.5}})
@@ -1125,7 +934,7 @@ class LuaBridgeTest(unittest.TestCase):
         self.assertEqual(st[101]["ashift_bytes"], 892)      # nur diese Groesse nimmt darktable an
         self.assertIsNone(st[102]["angle"])                 # ohne Drehung: ashift bleibt unberuehrt
         self.s.refresh_from_disk()
-        applied = sess.read_json(self.s.path("applied.json"))
+        applied = files.read_json(self.s.path("applied.json"))
         self.assertEqual(applied["images"]["101"]["angle"], 2.5)
 
     def test_removing_straighten_switches_rotation_off(self):
@@ -1146,12 +955,12 @@ class LuaBridgeTest(unittest.TestCase):
             f.write(b"grown")
         out = self.run_lua("apply")
         self.assertEqual(sorted(x["id"] for x in out["styles"]), [102])
-        res = sess.read_json(self.s.path("result.json"))
+        res = files.read_json(self.s.path("result.json"))
         self.assertEqual(res["images"]["101"]["status"], "skipped")
 
     def test_open_restarts_server_and_opens_browser(self):
         self.run_lua("open")
-        info = sess.read_json(self.s.path("server.json"))
+        info = files.read_json(self.s.path("server.json"))
         self.addCleanup(lambda: os.kill(info["pid"], 15))
         self.assertTrue(info and info["url"].startswith("http://127.0.0.1:"))
         for _ in range(50):                    # xdg-open laeuft im Hintergrund
@@ -1179,7 +988,7 @@ class LuaBridgeTest(unittest.TestCase):
         self.assertTrue(out["url_label"].startswith("http://127.0.0.1:"))   # URL als Knopf
         self.assertTrue(any("SERVER STARTET" in m for m in out["prints"]))   # Startanzeige
         sid = open(os.path.join(self.root, "last_session")).read().strip()
-        info = sess.read_json(os.path.join(self.root, sid, "server.json"))
+        info = files.read_json(os.path.join(self.root, sid, "server.json"))
         self.assertEqual(out["url_label"], info["url"])
         with open(f"/proc/{info['pid']}/cmdline", "rb") as f:
             cmd = f.read().split(b"\0")
@@ -1227,7 +1036,7 @@ class LuaBridgeTest(unittest.TestCase):
         out = lua("start")
         self.assertIn("SERVER LÄUFT", out["status"])
         sid = open(os.path.join(self.root, "last_session")).read().strip()
-        info = sess.read_json(os.path.join(self.root, sid, "server.json"))
+        info = files.read_json(os.path.join(self.root, sid, "server.json"))
         self.addCleanup(lambda: running(info['pid']) and os.kill(info["pid"], signal.SIGKILL))
         self.assertIn("gestoppt", lua("stop")["status"])
         for _ in range(50):
@@ -1291,7 +1100,7 @@ class LuaBridgeTest(unittest.TestCase):
 
         lua("start")
         sid = open(os.path.join(self.root, "last_session")).read().strip()
-        info = sess.read_json(os.path.join(self.root, sid, "server.json"))
+        info = files.read_json(os.path.join(self.root, sid, "server.json"))
         self.addCleanup(lambda: running(info['pid']) and os.kill(info["pid"], signal.SIGKILL))
         self.assertTrue(running(info['pid']))
         lua("exit")

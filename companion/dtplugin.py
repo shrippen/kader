@@ -15,7 +15,7 @@ import os
 import shutil
 import sys
 
-from . import dtconfig
+from . import dtconfig, messages
 
 PLUGIN = ("contrib", "kader")
 PREF_KEY = "lua/script_manager/contrib/kader"
@@ -24,7 +24,7 @@ LUARC_LINE = 'if not package.searchpath("tools/script_manager", package.path) th
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
-class PluginError(Exception):
+class PluginError(messages.MessageError):
     pass
 
 
@@ -66,11 +66,11 @@ def install(command=None, cfg=None, lua=None):
     command = command or app_command()
     lua = lua or bundled_lua()
     if not command:
-        raise PluginError("Nur aus der Kader-App (exe/AppImage) moeglich; mit Python: ./install.sh")
+        raise PluginError("err_plugin_app_only")
     if not lua:
-        raise PluginError("kader.lua fehlt in diesem Paket")
+        raise PluginError("err_plugin_no_lua")
     if dtconfig.is_running(cfg):
-        raise PluginError("darktable läuft – bitte darktable schließen und noch einmal versuchen.")
+        raise PluginError("err_darktable_running")
     d = plugin_dir(cfg)
     os.makedirs(d, exist_ok=True)
     shutil.copyfile(lua, os.path.join(d, "kader.lua"))
@@ -83,7 +83,7 @@ def install(command=None, cfg=None, lua=None):
 def uninstall(cfg=None):
     cfg = cfg or dtconfig.config_dir()
     if dtconfig.is_running(cfg):
-        raise PluginError("darktable läuft – bitte darktable schließen und noch einmal versuchen.")
+        raise PluginError("err_darktable_running")
     d = plugin_dir(cfg)
     if os.path.isfile(os.path.join(d, "kader.lua")):
         shutil.rmtree(d)

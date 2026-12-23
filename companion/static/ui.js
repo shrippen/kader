@@ -26,7 +26,7 @@ export async function guard(fn, onLocked) {
     if (e instanceof ApiError) {
       if (e.status === 409 && e.data.busy) toast(T('err_busy'), 'error');
       else if (e.status === 409) { toast(T('err_locked'), 'error'); if (onLocked) onLocked(); }
-      else toast(T('err_generic', e.message), 'error');
+      else toast(T('err_generic', e.data.key ? e.data : e.message), 'error');
     } else {
       toast(T('err_generic', e && e.message), 'error');
     }

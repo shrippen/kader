@@ -21,13 +21,21 @@ if ROOT not in sys.path:
 
 from . import converters             # noqa: E402
 from . import export as exp          # noqa: E402
-from .session import SessionError, crop_from_pixels, crop_to_straight   # noqa: E402
+from . import known_rolls            # noqa: E402
+from .messages import SessionError, msg   # noqa: E402
+from .skew import AUTO_MIN_DEG       # noqa: E402
+from .straight import crop_to_straight     # noqa: E402
 from .thumbs import image_size       # noqa: E402
 
 
 def _acn():
     import kader as acn   # importiert cv2/numpy erst bei Bedarf
     return acn
+
+
+def formats():
+    """Namen der Filmformate, die die Erkennung kennt."""
+    return list(_acn().ASPECT_RATIOS)
 
 
 def _single_worker(item):
@@ -45,9 +53,6 @@ def _single_worker(item):
     r["input_file"] = os.path.abspath(path)
     r["_img_w"], r["_img_h"] = full.shape[1], full.shape[0]
     return r
-
-
-CORRECT_MIN_DEG = 0.3      # darunter lohnt die korrigierte Erkennung nicht
 
 
 def straighten_gray(gray, deg):
@@ -75,7 +80,7 @@ def _skew_worker(item):
     sx, sy, sw, sh = int(x * scale), int(y * scale), max(8, int(w * scale)), max(8, int(h * scale))
     out = acn.measure_skew(small, sx, sy, sw, sh)
     deg = out.get("deg")
-    if deg is None or abs(deg) < CORRECT_MIN_DEG:
+    if deg is None or abs(deg) < AUTO_MIN_DEG:
         return out
     ih, iw = small.shape
     start = crop_to_straight([sx / iw, sy / ih, (sx + sw) / iw, (sy + sh) / ih], (iw, ih), deg)
@@ -165,7 +170,7 @@ def film_slug(name, used):
 
 class Busy(SessionError):
     def __init__(self):
-        super().__init__("es laeuft bereits eine Analyse", 409, busy=True)
+        super().__init__("err_busy", status=409, busy=True)
 
 
 class Analyzer:
@@ -209,7 +214,7 @@ class Analyzer:
 
     def start_redetect(self, ids, settings):
         if not ids:
-            raise SessionError("keine Bilder ausgewaehlt")
+            raise SessionError("err_nothing_selected")
         self._run(self._redetect, ids, settings or {})
 
     def _run(self, fn, *args):
@@ -267,7 +272,7 @@ class Analyzer:
             converters.export_many(jobs, on_done, s.converter_name)
             for iid, err in failed.items():
                 s.image(iid)["export"] = None
-                s.apply_detection({iid: {"error": f"Export: {err}"}})
+                s.apply_detection({iid: {"error": msg("err_export", err)}})
         for iid in ids:
             img = s.image(iid)
             p = s.export_path(img)
@@ -312,6 +317,16 @@ class Analyzer:
                 out[export] = (os.path.abspath(rawdetect.path_for(base, pol)), pol)
         return out
 
+    def _known_sizes(self, paths, fmt):
+        """Vorwissen je Rolle, wie ``compute_batch`` sie nennt (Ordner der Bilder). paths: {erkennungsbild: id}"""
+        if fmt != known_rolls.FORMAT:
+            return {}
+        rolls = collections.defaultdict(list)
+        for path, iid in paths.items():
+            rolls[os.path.basename(os.path.dirname(path))].append(self.session.image(iid))
+        sizes = {roll: known_rolls.suggest(self.session, images) for roll, images in rolls.items()}
+        return {roll: size for roll, size in sizes.items() if size}
+
     def _batch(self, paths, fmt, units):
         """``compute_batch`` ueber die Erkennungsbilder; Ergebnisse in Pixeln des Exports. -> (batch, {id: ergebnis})"""
         s = self.session
@@ -319,7 +334,8 @@ class Analyzer:
         raw = self._raw_detect_paths(paths) if fmt == _acn().EDGES_FORMAT else {}
         used = {raw[p][0] if p in raw else p: p for p in paths}     # Erkennungsbild -> Export
         self._stage("detect", 0, units)
-        batch = _acn().compute_batch(list(used), s.state["settings"]["t_yellow"], False, fmt, report=self.report)
+        batch = _acn().compute_batch(list(used), s.state["settings"]["t_yellow"], False, fmt, report=self.report,
+                                     known=self._known_sizes({p: paths[export] for p, export in used.items()}, fmt))
         results = {}
         for r in batch["results"]:
             export = used.get(os.path.abspath(r["input_file"]))
@@ -340,7 +356,7 @@ class Analyzer:
         st = s.state["settings"]
         batch, results = self._batch(paths, st.get("format", "35mm"), 2 * max(len(paths), 1))
         for path, iid in paths.items():
-            results.setdefault(iid, {"error": "Erkennung lieferte kein Ergebnis"})
+            results.setdefault(iid, {"error": msg("err_no_result")})
         aspects = {k: v["aspect_ratio"] for k, v in batch["film_aspects"].items()}
         self._stage("skew", 0, 0)          # Tilt-Erkennung und korrigierte Erkennung
         measure_skews(results, paths)
@@ -380,6 +396,8 @@ class Analyzer:
                     path = futs[fut]
                     try:
                         results[paths[path]] = fut.result()
+                    except FileNotFoundError:       # so meldet die Erkennung ein unlesbares Bild
+                        results[paths[path]] = {"error": msg("err_unreadable")}
                     except Exception as e:      # noqa: BLE001
                         results[paths[path]] = {"error": str(e)}
         else:
@@ -398,7 +416,7 @@ class Analyzer:
         img = s.image(iid)
         path = s.export_path(img)
         if not path or not os.path.exists(path):
-            raise SessionError("kein Export vorhanden", 404)
+            raise SessionError("err_no_export", status=404)
         acn = _acn()
         fmt = s.state["settings"].get("format", "35mm")
         aspect = (s.state.get("film_aspects", {}).get(img["film"])

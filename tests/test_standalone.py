@@ -17,7 +17,7 @@ import unittest.mock
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from companion import converters, pp3, targets          # noqa: E402
+from companion import converters, crops, files, messages, pp3, straight, targets    # noqa: E402
 from companion import session as sess                   # noqa: E402
 from companion.__main__ import main, _find_standalone  # noqa: E402
 from companion.orientation import crop_to_stored, raw_orientation   # noqa: E402
@@ -121,7 +121,7 @@ class DiscoveryTest(Tmp):
         self.assertEqual(names, [os.path.join("Film 1", "a.NEF"), os.path.join("Film 1", "b.tif"),
                                  os.path.join("Film 2", "c.arw")])
         self.assertEqual({i["film"] for i in job["images"]}, {"Film 1", "Film 2"})
-        with self.assertRaises(sess.SessionError):
+        with self.assertRaises(messages.SessionError):
             standalone_job(os.path.join(self.tmp, "nope"))
 
     def test_suggest_target_from_sidecars(self):
@@ -154,7 +154,7 @@ class DiscoveryTest(Tmp):
         got = []
         with unittest.mock.patch("companion.converters.find_rawtherapee_cli", return_value=None):
             converters.export_many([(1, "a.nef", "o.jpg")], lambda *a: got.append(a), "rawtherapee")
-        self.assertEqual(got, [(1, None, "rawtherapee-cli nicht gefunden")])
+        self.assertEqual([(i, out, messages.text(err, "de")) for i, out, err in got], [(1, None, "rawtherapee-cli nicht gefunden")])
 
 
 def write_dng(path, gray, orientation=1):
@@ -201,7 +201,7 @@ class SessionTargetTest(Tmp):
         self.assertEqual(s.mode, "standalone")
         st = s.public_state()["target"]
         self.assertEqual((st["name"], st["external"], st["out"]), ("copies", False, s.out_dir))
-        with self.assertRaises(sess.SessionError):
+        with self.assertRaises(messages.SessionError):
             targets.get("nope")
 
     def test_set_target_only_while_editable_and_only_standalone(self):
@@ -209,14 +209,14 @@ class SessionTargetTest(Tmp):
         s = self.session("copies", [(p, 0.9, [100, 100])])
         s.set_target("xmp")
         self.assertEqual(s.target_name, "xmp")
-        with self.assertRaises(sess.SessionError):
+        with self.assertRaises(messages.SessionError):
             s.set_target("nope")
         s.finish()
-        with self.assertRaises(sess.SessionError):
+        with self.assertRaises(messages.SessionError):
             s.set_target("json")                                   # gesperrt
         d = sess.Session.create({"mode": "darktable", "images": [{"id": 1, "path": p}]},
                                 os.path.join(self.tmp, "root2"))
-        with self.assertRaises(sess.SessionError):
+        with self.assertRaises(messages.SessionError):
             d.set_target("json")                                   # nicht eigenstaendig
 
     def test_xmp_target_is_incompatible_with_non_raw_images(self):
@@ -244,7 +244,7 @@ class SessionTargetTest(Tmp):
         self.assertEqual(s.image(1)["decision"], "accept")           # alte Entscheidung unangetastet
         new_img = [i for i in s.state["images"].values() if i["path"] == b][0]
         self.assertEqual(new_img["status"], "pending")
-        with self.assertRaises(sess.SessionError):
+        with self.assertRaises(messages.SessionError):
             self.session("reviews", []).add_images([])               # nur eigenstaendig
 
     def test_applied_target_warns_after_switch(self):
@@ -268,7 +268,7 @@ class SessionTargetTest(Tmp):
         with unittest.mock.patch("companion.targets.manifest.ManifestTarget.apply", side_effect=OSError("voll")):
             s.finish()
         self.assertEqual(s.phase, "apply_failed")
-        self.assertEqual(sess.read_json(s.path("result.json"))["message"], "voll")
+        self.assertEqual(files.read_json(s.path("result.json"))["message"], "voll")
         s.reopen()
         self.assertEqual((s.phase, s.revision), ("reviewing", 2))
 
@@ -286,7 +286,7 @@ class SessionTargetTest(Tmp):
         rows = list(csv.DictReader(open(os.path.join(s.out_dir, "crops.csv"))))
         self.assertEqual(rows[0]["width"], "1600")
         self.assertTrue(os.path.exists(os.path.join(s.out_dir, targets.OUTPUT_MARKER)))
-        res = sess.read_json(s.path("result.json"))
+        res = files.read_json(s.path("result.json"))
         self.assertEqual(res["images"]["2"]["status"], "skipped")
 
 
@@ -322,7 +322,7 @@ class CopiesTest(Tmp):
 
         s.reopen()                                                     # nichts geaendert -> bleibt
         s.finish()
-        self.assertEqual(sess.read_json(s.path("result.json"))["images"]["1"]["message"], "unveraendert")
+        self.assertEqual(messages.text(files.read_json(s.path("result.json"))["images"]["1"]["message"], "de"), "unverändert")
 
         s.reopen()                                                     # ueberspringen -> Kopie weg
         s.patch_images([1], {"decision": "skip"})
@@ -336,7 +336,7 @@ class CopiesTest(Tmp):
         s.patch_images([1], {"straighten": {"deg": 5.0}})
         crop = s.effective_crop(s.image(1))
         s.finish()
-        W, H = sess.straight_size((400, 200), 5.0)
+        W, H = straight.straight_size((400, 200), 5.0)
         out = cv2.imread(os.path.join(s.out_dir, "F", "a.png"))
         self.assertAlmostEqual(out.shape[1], (crop[2] - crop[0]) * W, delta=2)
         self.assertAlmostEqual(out.shape[0], (crop[3] - crop[1]) * H, delta=2)
@@ -347,7 +347,7 @@ class CopiesTest(Tmp):
         s.finish()
         out = cv2.imread(os.path.join(s.out_dir, "F", "a.tif"), cv2.IMREAD_ANYDEPTH | cv2.IMREAD_ANYCOLOR)
         self.assertEqual(out.dtype, np.uint16)
-        self.assertIn("16 Bit", sess.read_json(s.path("result.json"))["images"]["1"]["message"])
+        self.assertIn("16 Bit", messages.text(files.read_json(s.path("result.json"))["images"]["1"]["message"], "de"))
 
     def test_exif_orientation_matches_analysis_frame(self):
         p = self.image("F/a.jpg", orientation=6)                      # angezeigt: 200 x 400
@@ -403,11 +403,9 @@ class XmpTest(Tmp):
         self.assertIn('crs:HasCrop="True"', text)
         self.assertIn('crs:Exposure2012="+0.50"', text)
         self.assertIn('xmp:Label="Green"', text)
-        l, t, r, b = crop_to_stored(s.orig_crop(s.image(1)), 6)
-        self.assertIn(f'crs:CropLeft="{l:.6f}"', text)
-        self.assertIn(f'crs:CropBottom="{b:.6f}"', text)
-        res = sess.read_json(s.path("result.json"))["images"]
-        self.assertIn("Winkel", res["1"]["message"])
+        self.assertIn('crs:CropAngle="2.000000"', text)
+        res = files.read_json(s.path("result.json"))["images"]
+        self.assertNotIn("message", res["1"])
         self.assertEqual(res["2"]["status"], "skipped")
         self.assertFalse(os.path.exists(os.path.join(self.tmp, "F", "b.xmp")))
 
@@ -422,8 +420,8 @@ class XmpTest(Tmp):
         with open(raw, "ab") as f:
             f.write(b"neu")
         s.finish()
-        res = sess.read_json(s.path("result.json"))["images"]["1"]
-        self.assertEqual((res["status"], res["message"]), ("skipped", "Datei seit der Analyse geaendert"))
+        res = files.read_json(s.path("result.json"))["images"]["1"]
+        self.assertEqual((res["status"], messages.text(res["message"], "de")), ("skipped", "Datei seit der Analyse geändert"))
         self.assertFalse(os.path.exists(os.path.join(self.tmp, "F", "a.xmp")))
 
     def test_new_sidecar_and_unknown_orientation(self):
@@ -433,7 +431,7 @@ class XmpTest(Tmp):
             s.finish()
         text = open(os.path.join(self.tmp, "F", "a.xmp"), encoding="utf-8").read()
         self.assertIn('crs:CropLeft="0.100000"', text)
-        self.assertIn("Orientierung unbekannt", sess.read_json(s.path("result.json"))["images"]["1"]["message"])
+        self.assertIn("Orientierung unbekannt", messages.text(files.read_json(s.path("result.json"))["images"]["1"]["message"], "de"))
 
 
 class RawTherapeeTest(Tmp):
@@ -452,8 +450,8 @@ class RawTherapeeTest(Tmp):
         red_text = open(red + ".pp3", encoding="utf-8").read()       # rot: nur Label, kein Crop
         self.assertEqual(pp3.get_value(red_text, "General", "ColorLabel"), "1")
         self.assertIsNone(pp3.get_value(red_text, "Crop", "Enabled"))
-        res = sess.read_json(s.path("result.json"))["images"]
-        self.assertIn("rawpy", res["1"]["message"])                  # Rahmen aus fremdem Export
+        res = files.read_json(s.path("result.json"))["images"]
+        self.assertIn("rawpy", messages.text(res["1"]["message"], "de"))                  # Rahmen aus fremdem Export
 
         s.reopen()
         s.patch_images([1], {"decision": "skip"})
@@ -545,9 +543,9 @@ class DarktableXmpTest(Tmp):
         red_text = open(red + ".xmp", encoding="utf-8").read()          # rot: nur Label, kein Crop
         self.assertEqual(_dt_labels(red_text), [0])
         self.assertNotIn("<darktable:history>", red_text)
-        res = sess.read_json(s.path("result.json"))
+        res = files.read_json(s.path("result.json"))
         self.assertNotIn("message", res["images"]["1"])                  # darktable-Rahmen: kein Hinweis
-        self.assertIn("importieren", res["message"])
+        self.assertIn("importieren", messages.text(res["message"], "de"))
 
         s.reopen()                                                        # zurueck: Crop und Drehung aus
         s.patch_images([1], {"decision": "skip"})
@@ -570,7 +568,7 @@ class DarktableXmpTest(Tmp):
         self.assertIn('xmp:Rating="3"', text)
         self.assertIn('darktable:auto_presets_applied="1"', text)
         self.assertEqual(_dt_labels(text), [1, 3])                        # gelb statt rot, blau bleibt
-        self.assertIn("rawpy", sess.read_json(s.path("result.json"))["images"]["1"]["message"])
+        self.assertIn("rawpy", messages.text(files.read_json(s.path("result.json"))["images"]["1"]["message"], "de"))
 
     def test_unknown_history_form_is_left_alone(self):
         raw = self.file("F/a.nef")
@@ -582,7 +580,7 @@ class DarktableXmpTest(Tmp):
         s = self.session("darktable_xmp", [(raw, 0.9, [3000, 2000])])
         s.finish()
         self.assertEqual(open(raw + ".xmp", encoding="utf-8").read(), odd)
-        self.assertEqual(sess.read_json(s.path("result.json"))["images"]["1"]["status"], "error")
+        self.assertEqual(files.read_json(s.path("result.json"))["images"]["1"]["status"], "error")
 
     def test_imported_images_are_named(self):
         import sqlite3
@@ -598,10 +596,10 @@ class DarktableXmpTest(Tmp):
         con.close()
         s = self.session("darktable_xmp", [(raw, 0.9, [3000, 2000]), (other, 0.9, [3000, 2000])])
         s.finish()
-        res = sess.read_json(s.path("result.json"))
-        self.assertIn("schon in darktable importiert", res["images"]["1"]["message"])
+        res = files.read_json(s.path("result.json"))
+        self.assertIn("schon in darktable importiert", messages.text(res["images"]["1"]["message"], "de"))
         self.assertNotIn("message", res["images"]["2"])
-        self.assertIn("1 Bild ist schon in darktable importiert", res["message"])
+        self.assertIn("1 Bild ist schon in darktable importiert", messages.text(res["message"], "de"))
 
     def test_suggested_when_darktable_sidecars_exist(self):
         raw = self.file("F/a.nef")
@@ -708,7 +706,7 @@ class DtPluginTest(Tmp):
 
     def test_launcher_offers_plugin_once(self):
         from companion import launcher
-        env = {"XDG_CONFIG_HOME": os.path.join(self.tmp, "cfg"), "APPIMAGE": self.app}
+        env = {"XDG_CONFIG_HOME": os.path.join(self.tmp, "cfg"), "APPIMAGE": self.app, "KADER_LANG": "de"}
         with unittest.mock.patch.object(sys, "frozen", True, create=True), \
                 unittest.mock.patch.dict(os.environ, env), \
                 unittest.mock.patch("companion.dtconfig.config_dir", return_value=self.cfg):
@@ -762,7 +760,7 @@ class ProgramsTest(unittest.TestCase):
 class CliTest(Tmp):
     def run_main(self, argv):
         buf = io.StringIO()
-        with contextlib.redirect_stdout(buf):
+        with contextlib.redirect_stdout(buf), unittest.mock.patch.dict(os.environ, KADER_LANG="de"):
             code = main(argv)
         return code, buf.getvalue()
 
@@ -876,7 +874,7 @@ class CliTest(Tmp):
                 contextlib.redirect_stderr(err):
             code, _ = self.run_main(["open", self.tmp, "--root", os.path.join(self.tmp, "root")])
         self.assertEqual(code, 1)
-        self.assertIn("nicht verfuegbar", err.getvalue())
+        self.assertIn("Kein RAW-Konverter", err.getvalue())
 
     def test_open_with_explicit_unavailable_converter_fails_before_starting(self):
         """--converter rawtherapee, aber rawtherapee-cli fehlt: soll sofort scheitern, nicht erst
@@ -891,7 +889,7 @@ class CliTest(Tmp):
                                      "--root", os.path.join(self.tmp, "root")])
         self.assertEqual(code, 1)
         self.assertIn("rawtherapee", err.getvalue())
-        self.assertIn("nicht verfuegbar", err.getvalue())
+        self.assertIn("Kein RAW-Konverter", err.getvalue())
 
     def test_second_open_on_same_session_does_not_start_a_second_server(self):
         """Zwei Prozesse auf demselben Sitzungsordner: der zweite bedient nicht mit, sondern
@@ -901,7 +899,7 @@ class CliTest(Tmp):
         with unittest.mock.patch("companion.__main__._run", return_value=0) as run:
             self.run_main([self.tmp, "--root", root, "--no-browser"])
             s = run.call_args[0][0]
-        sess.atomic_write_json(os.path.join(s.dir, "server.json"),
+        files.atomic_write_json(os.path.join(s.dir, "server.json"),
                                {"pid": os.getpid(), "port": 1, "token": "t", "url": "http://x/live"})
         from companion.server import acquire_lock
         held = acquire_lock(s.dir)               # simuliert den laufenden ersten Server
@@ -953,7 +951,7 @@ class EndToEndTest(Tmp):
         s.finish()
         self.assertEqual(s.phase, "applied")
         out = Image.open(os.path.join(s.out_dir, "Film 1", "scan.jpg"))
-        px = sess.crop_to_pixels(s.orig_crop(img), *img["export_size"])
+        px = crops.crop_to_pixels(s.orig_crop(img), *img["export_size"])
         self.assertLess(abs(out.size[0] - px["width"]), 4)
         self.assertLess(abs(out.size[1] - px["height"]), 4)
         self.assertEqual(len(standalone_job(os.path.join(self.tmp, "Scans"))["images"]), 1)   # Ausgabe nicht erneut
@@ -1031,10 +1029,10 @@ class LauncherTest(Tmp):
         cli.assert_called_once_with(["check", self.tmp])
 
     def test_failure_is_shown_with_captured_output(self):
-        # leerer Ordner: kader open meldet den Fehler auf stderr, ohne Konsole waere er unsichtbar
-        self.assertEqual(self.launcher.main([self.tmp]), 1)
-        self.assertEqual(len(self.errors), 1)
-        self.assertIn("Fehler", self.errors[0])
+        with unittest.mock.patch.dict(os.environ, KADER_LANG="de"), \
+                unittest.mock.patch("companion.window.unavailable_reason", return_value=None):
+            self.assertEqual(self.launcher.main([self.tmp]), 1)     # leer; steht sonst nur auf stderr, also unsichtbar
+        self.assertRegex("\n---\n".join(self.errors), r"\AFehler: Keine Bilder in [^\n]+\Z")
 
     def test_crash_is_shown_as_traceback(self):
         with unittest.mock.patch("companion.__main__.main", side_effect=RuntimeError("kaputt")):

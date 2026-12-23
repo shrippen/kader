@@ -1,3 +1,5 @@
+import { loadMessages } from './api.js';
+
 // Jeder sichtbare Text existiert zweimal (EN/DE) als Elementpaar, wie im Designsystem
 // vorgesehen: CSS blendet je nach <html lang> die inaktive Sprache aus.
 const D = {
@@ -59,6 +61,8 @@ const D = {
     film_border_h: '0–255, empty = automatic', aspect: 'Aspect ratio', aspect_h: 'e.g. 1.5, empty = film',
     threshold_green: 'Green from', threshold_yellow: 'Yellow from',
     thr_hint: 'From {0} green, from {1} yellow, below red. Only changes the grouping.',
+    update_new: 'Kader {0} is available.', update_link: 'What is new', update_hide: 'Hide until the next version',
+    update_check: 'Check for new versions', update_check_h: 'At most once a day Kader fetches the public list at shrippen.github.io. Nothing about you or your pictures is sent.',
     no_penalty: 'No aspect penalty', skip_refine: 'Skip refinement',
     redetect_n: 'Re-detect ({0})', redetect_hint: 'Only affects the selected images. Results appear as proposals; nothing is overwritten until you accept.',
     proposals: 'Proposals', accept_proposals: 'Accept proposals ({0})', discard_proposals: 'Discard proposals',
@@ -107,6 +111,8 @@ const D = {
     retry: 'Retry',
     keys: 'Keys', k_move: 'Arrows: move', k_edit: 'E: open editor', k_group: '1 / 2 / 3: green / yellow / red',
     k_accept: 'A: accept  S: skip', k_undo: 'Z: undo',
+    k_zoom: 'Wheel or + / −: zoom  0: fit', k_pan: 'Zoomed: space or middle button and drag to move',
+    zoom_fit: 'Fit', zoom_fit_h: 'Show the whole picture (0)', zoom_in: 'Zoom in (+)', zoom_out: 'Zoom out (−)',
     err_locked: 'The session is locked. Use “Back to review” to change something.',
     err_busy: 'An analysis is already running.', err_generic: 'Something went wrong: {0}',
     saved: 'Saved', proposals_accepted: 'Proposals accepted', started: 'Started',
@@ -116,7 +122,7 @@ const D = {
     quit: 'Quit server',
     ref_test: 'Reference test', ref_hits: '{0} of {1} within tolerance ({2} %)', ref_group: '{0}: {1}/{2}',
     ref_hint: 'Folder mode: the reference is your corrected crop (or the loaded reviews). “Accept” confirms the detected crop as a checked reference, so only accept what you have looked at. “Save to reviews.json” writes everything there.',
-    ref_hit: 'hit', ref_miss: 'off', ref_dev: 'Deviation from reference', ref_dev_v: 'x {0}, y {1}, width {2}, height {3} px (tolerance {4})',
+    ref_hit: 'hit', ref_miss: 'off', ref_dev: 'Deviation from reference', ref_dev_v: 'left {0}, top {1}, right {2}, bottom {3} px (tolerance {4})',
     sort_ref_desc: 'Deviation from reference, largest first', accept_ref: 'Confirm as reference',
     server_stopped: 'The server has stopped. Nothing is lost: in darktable click “Prüfung öffnen” to reopen this session.',
     server_stopped_idle: 'The server stopped after 30 minutes without activity. Nothing is lost: in darktable click “Prüfung öffnen” to reopen this session.',
@@ -131,7 +137,6 @@ const D = {
     skew_on_std: 'Will be straightened when applied:', skew_do_std: 'Straighten by {0}',
     skew_on_std_h: 'Crop and preview are on the straightened picture (corners outside the original are black and are cropped away with the frame).',
     skew_off_std_h: 'Rotates the picture when applying and sets the crop on the rotated picture. The preview here shows the result.',
-    skew_no_target: 'This target cannot rotate: the crop is written without rotation in the original frame.',
     server_stopped_std: 'The server has stopped. Nothing is lost: run kader with the same folder again to continue this session.',
     server_stopped_idle_std: 'The server stopped after 30 minutes without activity. Nothing is lost: run kader with the same folder again.',
     idle_warning: 'The server stops in {0} min without activity. Move the mouse to keep it running.',
@@ -141,12 +146,9 @@ const D = {
     target_recommended: 'Suggested', target_recommended_why: 'based on files already found in this folder (existing sidecars)',
     target_current: 'Selected',
     target_out_hint: 'Output folder: {0}',
-    target_straightens_yes: 'Can straighten a measured tilt.',
-    target_straightens_no: 'Cannot straighten: a tilted frame is written without rotation, in the original frame.',
     target_incompatible_n: '{0} of {1} images in this session will not be written by this target: {2}.',
     target_reason_not_raw: 'not a RAW file',
     target_switch_warn: 'This session already finished once with a different target ({0}). Its files were not touched or cleaned up when you switched — they are still sitting next to the new ones.',
-    target_untested: 'Not yet verified against the real program — please check the first result carefully.',
     tgt_copies_tagline: 'Cropped image files you can use directly, no other program needed.',
     tgt_copies_desc: 'Writes a cropped (and, if you straightened it, rotated) copy of each accepted image next to the original, sorted into one folder per roll, plus a crops.json/crops.csv listing everything. The safest default when you have no RAW workflow of your own: the copies are ready to view or share as they are.',
     tgt_copies_limit1: 'For RAW files, the copy is made from the RAW converter’s export (a JPEG), not from the raw sensor data.',
@@ -157,17 +159,15 @@ const D = {
     tgt_json_limit1: 'No RAW developer reads this file on its own; it is meant for your own scripts or as a record.',
     tgt_json_limit2: 'Nothing visual changes until something else consumes the file.',
     tgt_xmp_tagline: 'Adobe XMP sidecar files that Lightroom Classic and Camera Raw pick up.',
-    tgt_xmp_desc: 'Writes crs:Crop* and a color label into a “<name>.xmp” sidecar next to each proprietary RAW file, the same convention Lightroom itself writes. Existing sidecar content (develop settings, keywords, ratings, …) is left alone; only the crop and label fields are added or updated.',
+    tgt_xmp_desc: 'Writes crop, rotation and a color label into a “<name>.xmp” sidecar next to each proprietary RAW file, the same convention Lightroom itself writes. Existing sidecar content (develop settings, keywords, ratings, …) is left alone; only the crop, angle and label fields are added or updated.',
     tgt_xmp_limit1: 'Only for proprietary RAWs (NEF, CR2, ARW, …). JPEG, TIFF and DNG store their own metadata and get no sidecar — they are skipped for this target (see the note on affected images below).',
-    tgt_xmp_limit2: 'No straightening: a tilt is not transferred, the crop is written axis-aligned in the original frame.',
-    tgt_xmp_limit3: 'Lightroom only picks up a changed sidecar after “Read Metadata from File”.',
-    tgt_xmp_limit4: 'Not yet verified against real Lightroom — please check the first result carefully.',
-    tgt_rawtherapee_tagline: 'RawTherapee profiles (.pp3) with the crop and a color label.',
-    tgt_rawtherapee_desc: 'Writes [Crop] and the color label into a “<file>.pp3” profile next to each image (RAW or not). If a profile already exists (for example because you opened the image in RawTherapee once), everything else in it is left as is; only crop and label are added or updated.',
-    tgt_rawtherapee_limit1: 'No straightening: a tilt is not transferred, the crop is written axis-aligned in the original frame.',
+    tgt_xmp_limit2: 'Lightroom only picks up a changed sidecar after “Read Metadata from File”.',
+    tgt_xmp_limit3: 'Crop and angle are checked with darktable’s Lightroom import, not with Lightroom itself — please check the first result carefully.',
+    tgt_rawtherapee_tagline: 'RawTherapee profiles (.pp3) with the crop, the rotation and a color label.',
+    tgt_rawtherapee_desc: 'Writes crop, rotation and the color label into a “<file>.pp3” profile next to each image (RAW or not). If a profile already exists (for example because you opened the image in RawTherapee once), everything else in it is left as is; only crop, rotation and label are added or updated.',
+    tgt_rawtherapee_limit1: 'An angle already set in the profile is replaced: the tilt is measured on the unrotated picture.',
     tgt_rawtherapee_limit2: 'The crop pixels match the frame this tool analyzed. With the “rawtherapee” converter that is RawTherapee’s own rendering; with a different converter it can be off by a few pixels.',
-    tgt_rawtherapee_limit3: 'A newly created profile has only crop and label — RawTherapee fills the rest with its built-in defaults, not your own default profile. Opening the image in RawTherapee once beforehand avoids that.',
-    tgt_rawtherapee_limit4: 'Not yet verified against real RawTherapee — please check the first result carefully.',
+    tgt_rawtherapee_limit3: 'A newly created profile has only crop, rotation and label — RawTherapee fills the rest with its built-in defaults, not your own default profile. Opening the image in RawTherapee once beforehand avoids that.',
     tgt_darktable_xmp_tagline: 'darktable picks up crop, straightening and color label when importing the folder — no plugin needed.',
     tgt_darktable_xmp_desc: 'Adds the crop (and, if you straightened it, a rotation) as new history steps to the “<file>.xmp” sidecar next to each image, the file darktable itself writes. An existing edit stays as it is; the new steps go on top, like any edit in darktable. Blue and purple labels are kept. Without a sidecar a new one is created and darktable still applies its default processing on import.',
     tgt_darktable_xmp_limit1: 'darktable reads a sidecar only when importing. For images that are already in darktable, turn on “preferences → storage → look for updated XMP files on startup” and restart darktable. The result lists such images.',
@@ -234,6 +234,8 @@ const D = {
     film_border_h: '0–255, leer = automatisch', aspect: 'Seitenverhältnis', aspect_h: 'z. B. 1.5, leer = Film',
     threshold_green: 'Grün ab', threshold_yellow: 'Gelb ab',
     thr_hint: 'Ab {0} grün, ab {1} gelb, darunter rot. Ändert nur die Gruppierung.',
+    update_new: 'Kader {0} ist erschienen.', update_link: 'Was ist neu', update_hide: 'Bis zur nächsten Version ausblenden',
+    update_check: 'Nach neuen Versionen sehen', update_check_h: 'Höchstens einmal am Tag ruft Kader die öffentliche Liste auf shrippen.github.io ab. Über dich oder deine Bilder wird nichts gesendet.',
     no_penalty: 'Keine Aspekt-Strafe', skip_refine: 'Verfeinerung überspringen',
     redetect_n: 'Neu erkennen ({0})', redetect_hint: 'Wirkt nur auf die ausgewählten Bilder. Ergebnisse erscheinen als Vorschläge; nichts wird überschrieben, bevor du sie übernimmst.',
     proposals: 'Vorschläge', accept_proposals: 'Vorschläge übernehmen ({0})', discard_proposals: 'Vorschläge verwerfen',
@@ -282,6 +284,8 @@ const D = {
     retry: 'Erneut versuchen',
     keys: 'Tasten', k_move: 'Pfeile: bewegen', k_edit: 'E: Editor öffnen', k_group: '1 / 2 / 3: grün / gelb / rot',
     k_accept: 'A: akzeptieren  S: überspringen', k_undo: 'Z: rückgängig',
+    k_zoom: 'Mausrad oder + / −: Zoom  0: ganz', k_pan: 'Gezoomt: Leertaste oder mittlere Taste und ziehen verschiebt',
+    zoom_fit: 'Ganz', zoom_fit_h: 'Ganzes Bild zeigen (0)', zoom_in: 'Vergrößern (+)', zoom_out: 'Verkleinern (−)',
     err_locked: 'Die Sitzung ist gesperrt. Mit „Zurück zur Prüfung“ kannst du wieder etwas ändern.',
     err_busy: 'Es läuft bereits eine Analyse.', err_generic: 'Etwas ist schiefgegangen: {0}',
     saved: 'Gespeichert', proposals_accepted: 'Vorschläge übernommen', started: 'Gestartet',
@@ -291,7 +295,7 @@ const D = {
     quit: 'Server beenden',
     ref_test: 'Referenz-Test', ref_hits: '{0} von {1} innerhalb der Toleranz ({2} %)', ref_group: '{0}: {1}/{2}',
     ref_hint: 'Ordnermodus: Referenz ist dein korrigierter Crop (oder die geladenen Reviews). „Akzeptieren“ bestätigt den erkannten Crop als geprüfte Referenz, also nur akzeptieren, was du angesehen hast. „In reviews.json speichern“ schreibt alles dorthin.',
-    ref_hit: 'Treffer', ref_miss: 'Abweichung', ref_dev: 'Abweichung von der Referenz', ref_dev_v: 'x {0}, y {1}, Breite {2}, Höhe {3} px (Toleranz {4})',
+    ref_hit: 'Treffer', ref_miss: 'Abweichung', ref_dev: 'Abweichung von der Referenz', ref_dev_v: 'links {0}, oben {1}, rechts {2}, unten {3} px (Toleranz {4})',
     sort_ref_desc: 'Abweichung von der Referenz, größte zuerst', accept_ref: 'Als Referenz bestätigen',
     server_stopped: 'Der Server wurde beendet. Es geht nichts verloren: In darktable auf „Prüfung öffnen“ klicken, um diese Sitzung wieder zu öffnen.',
     server_stopped_idle: 'Der Server wurde nach 30 Minuten ohne Aktivität beendet. Es geht nichts verloren: In darktable auf „Prüfung öffnen“ klicken.',
@@ -306,7 +310,6 @@ const D = {
     skew_on_std: 'Wird beim Anwenden geradegestellt:', skew_do_std: 'Um {0} geradestellen',
     skew_on_std_h: 'Crop und Vorschau beziehen sich jetzt auf das geradegestellte Bild (Ecken außerhalb des Originals sind schwarz und werden mit dem Rahmen weggeschnitten).',
     skew_off_std_h: 'Dreht das Bild beim Anwenden und setzt den Crop auf das gedrehte Bild. Die Vorschau hier zeigt das Ergebnis.',
-    skew_no_target: 'Dieses Ziel kann nicht drehen: Der Crop wird ohne Drehung im Originalrahmen geschrieben.',
     server_stopped_std: 'Der Server wurde beendet. Es geht nichts verloren: kader mit demselben Ordner erneut starten, um diese Sitzung fortzusetzen.',
     server_stopped_idle_std: 'Der Server wurde nach 30 Minuten ohne Aktivität beendet. Es geht nichts verloren: kader mit demselben Ordner erneut starten.',
     idle_warning: 'Der Server beendet sich in {0} Min. ohne Aktivität. Bewege die Maus, um ihn laufen zu lassen.',
@@ -316,12 +319,9 @@ const D = {
     target_recommended: 'Vorschlag', target_recommended_why: 'basierend auf Dateien, die schon in diesem Ordner liegen (vorhandene Sidecars)',
     target_current: 'Ausgewählt',
     target_out_hint: 'Ausgabeordner: {0}',
-    target_straightens_yes: 'Kann eine gemessene Schräglage geradestellen.',
-    target_straightens_no: 'Kann nicht geradestellen: ein schräger Rahmen wird ohne Drehung, im Originalrahmen, geschrieben.',
     target_incompatible_n: '{0} von {1} Bildern dieser Sitzung werden von diesem Ziel nicht geschrieben: {2}.',
     target_reason_not_raw: 'kein RAW-Bild',
     target_switch_warn: 'Diese Sitzung war schon einmal mit einem anderen Ziel fertig ({0}). Dessen Dateien wurden beim Wechsel nicht angefasst oder aufgeräumt – sie liegen weiter neben den neuen.',
-    target_untested: 'Noch nicht gegen das echte Programm geprüft – das erste Ergebnis bitte genau ansehen.',
     tgt_copies_tagline: 'Zugeschnittene Bilddateien, direkt nutzbar, kein weiteres Programm nötig.',
     tgt_copies_desc: 'Schreibt von jedem akzeptierten Bild eine zugeschnittene (und, falls geradegestellt, gedrehte) Kopie neben das Original, sortiert in einen Ordner je Rolle, dazu eine crops.json/crops.csv mit allem zusammen. Der sicherste Standard ohne eigenen RAW-Workflow: Die Kopien sind direkt fertig zum Ansehen oder Weitergeben.',
     tgt_copies_limit1: 'Bei RAW-Dateien entsteht die Kopie aus dem Export des RAW-Konverters (einem JPEG), nicht aus den rohen Sensordaten.',
@@ -332,17 +332,15 @@ const D = {
     tgt_json_limit1: 'Kein RAW-Entwickler liest diese Datei von sich aus; sie ist für eigene Skripte oder als Protokoll gedacht.',
     tgt_json_limit2: 'Optisch ändert sich nichts, bis etwas anderes die Datei weiterverarbeitet.',
     tgt_xmp_tagline: 'Adobe-XMP-Sidecars, die Lightroom Classic und Camera Raw lesen.',
-    tgt_xmp_desc: 'Schreibt crs:Crop* und ein Farblabel in ein „<name>.xmp“-Sidecar neben jede proprietäre RAW-Datei – dieselbe Konvention, die Lightroom selbst schreibt. Vorhandener Sidecar-Inhalt (Entwicklungseinstellungen, Schlagwörter, Bewertungen, …) bleibt unangetastet; nur Crop und Label werden ergänzt oder aktualisiert.',
+    tgt_xmp_desc: 'Schreibt Crop, Drehung und ein Farblabel in ein „<name>.xmp“-Sidecar neben jede proprietäre RAW-Datei – dieselbe Konvention, die Lightroom selbst schreibt. Vorhandener Sidecar-Inhalt (Entwicklungseinstellungen, Schlagwörter, Bewertungen, …) bleibt unangetastet; nur Crop, Winkel und Label werden ergänzt oder aktualisiert.',
     tgt_xmp_limit1: 'Nur für proprietäre RAWs (NEF, CR2, ARW, …). JPEG, TIFF und DNG tragen ihre Metadaten selbst und bekommen kein Sidecar – sie werden für dieses Ziel übersprungen (siehe Hinweis zu betroffenen Bildern unten).',
-    tgt_xmp_limit2: 'Kein Geradestellen: eine Schräglage wird nicht übertragen, der Crop wird achsparallel im Originalrahmen geschrieben.',
-    tgt_xmp_limit3: 'Lightroom übernimmt ein geändertes Sidecar erst nach „Metadaten aus Datei lesen“.',
-    tgt_xmp_limit4: 'Noch nicht gegen echtes Lightroom geprüft – das erste Ergebnis bitte genau ansehen.',
-    tgt_rawtherapee_tagline: 'RawTherapee-Profile (.pp3) mit Crop und Farblabel.',
-    tgt_rawtherapee_desc: 'Schreibt [Crop] und das Farblabel in ein „<datei>.pp3“-Profil neben jedes Bild (RAW oder nicht). Existiert schon ein Profil (z. B. weil das Bild einmal in RawTherapee geöffnet wurde), bleibt alles andere darin stehen; nur Crop und Label werden ergänzt oder aktualisiert.',
-    tgt_rawtherapee_limit1: 'Kein Geradestellen: eine Schräglage wird nicht übertragen, der Crop wird achsparallel im Originalrahmen geschrieben.',
+    tgt_xmp_limit2: 'Lightroom übernimmt ein geändertes Sidecar erst nach „Metadaten aus Datei lesen“.',
+    tgt_xmp_limit3: 'Crop und Winkel sind mit darktables Lightroom-Import geprüft, nicht mit Lightroom selbst – das erste Ergebnis bitte genau ansehen.',
+    tgt_rawtherapee_tagline: 'RawTherapee-Profile (.pp3) mit Crop, Drehung und Farblabel.',
+    tgt_rawtherapee_desc: 'Schreibt Crop, Drehung und das Farblabel in ein „<datei>.pp3“-Profil neben jedes Bild (RAW oder nicht). Existiert schon ein Profil (z. B. weil das Bild einmal in RawTherapee geöffnet wurde), bleibt alles andere darin stehen; nur Crop, Drehung und Label werden ergänzt oder aktualisiert.',
+    tgt_rawtherapee_limit1: 'Ein Winkel, der schon im Profil steht, wird ersetzt: Die Schräglage wird am ungedrehten Bild gemessen.',
     tgt_rawtherapee_limit2: 'Die Crop-Pixel gelten für den Rahmen, den dieses Werkzeug analysiert hat. Mit dem Konverter „rawtherapee“ ist das RawTherapees eigener Rahmen; mit einem anderen Konverter kann er um einige Pixel abweichen.',
-    tgt_rawtherapee_limit3: 'Ein neu angelegtes Profil enthält nur Crop und Label – RawTherapee nimmt für den Rest seine eingebauten Standards, nicht dein eigenes Standardprofil. Das Bild vorher einmal in RawTherapee zu öffnen vermeidet das.',
-    tgt_rawtherapee_limit4: 'Noch nicht gegen echtes RawTherapee geprüft – das erste Ergebnis bitte genau ansehen.',
+    tgt_rawtherapee_limit3: 'Ein neu angelegtes Profil enthält nur Crop, Drehung und Label – RawTherapee nimmt für den Rest seine eingebauten Standards, nicht dein eigenes Standardprofil. Das Bild vorher einmal in RawTherapee zu öffnen vermeidet das.',
     tgt_darktable_xmp_tagline: 'darktable übernimmt Crop, Geradestellen und Farblabel beim Import des Ordners – ohne Plugin.',
     tgt_darktable_xmp_desc: 'Hängt den Crop (und, falls geradegestellt, eine Drehung) als neue Bearbeitungsschritte an die Sidecar-Datei „<datei>.xmp“ neben jedem Bild an – die Datei, die darktable selbst schreibt. Eine vorhandene Bearbeitung bleibt stehen, die neuen Schritte kommen oben drauf, wie jede Bearbeitung in darktable. Blaue und lila Farblabel bleiben. Ohne Sidecar entsteht eine neue; darktable wendet beim Import trotzdem seine Standardbearbeitung an.',
     tgt_darktable_xmp_limit1: 'darktable liest eine Sidecar-Datei nur beim Import. Für Bilder, die schon in darktable sind: „Einstellungen → Speicher → beim Start nach aktualisierten XMP-Dateien suchen“ einschalten und darktable neu starten. Das Ergebnis nennt solche Bilder.',
@@ -353,26 +351,46 @@ const D = {
   },
 };
 
+// Texte der Server-Meldungen; dieselbe Datei liest companion/messages.py
+const MSG = await loadMessages();
+
 const fmt = (s, args) => String(s).replace(/\{(\d+)\}/g, (_, i) => (args[i] ?? ''));
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+// Ein Wert in einer Sprache: fertiger Text, Begriff {t} (term_<t>), Meldung {key, args} des Servers (messages.json)
+// oder eine Liste davon. Nach ganzen Saetzen ein Leerzeichen, sonst "; " (wie companion/messages.py).
+const textOf = (lang, m) => {
+  if (Array.isArray(m)) {
+    return m.map((x) => textOf(lang, x)).reduce((out, part) => out + (out.endsWith('.') ? ' ' : '; ') + part);
+  }
+  if (!m || typeof m !== 'object') return String(m ?? '');
+  if ('t' in m) return D[lang]['term_' + m.t] ?? m.t;
+  const args = (m.args || []).map((a) => textOf(lang, a));
+  const text = MSG[lang][m.key];
+  return text == null ? [m.key, ...args].join(' ') : fmt(text, args);
+};
+const pair = (one) => `<span lang="en">${esc(one('en'))}</span><span lang="de">${esc(one('de'))}</span>`;
+
 // Elementpaar (zwei Sprachen) als HTML
 export const T = (key, ...args) =>
-  `<span lang="en">${esc(fmt(D.en[key] ?? key, args))}</span><span lang="de">${esc(fmt(D.de[key] ?? key, args))}</span>`;
+  pair((lang) => fmt(D[lang][key] ?? key, args.map((a) => textOf(lang, a))));
 
-// Text in der aktuellen Sprache (fuer title/aria-label/Meldungen)
+// Meldung des Servers (oder fertiger Text aus alten Sitzungen) als Elementpaar
+export const msgHtml = (m) => pair((lang) => textOf(lang, m));
+
 // Ein Grund der Erkennung in beiden Sprachen: {key, args} mit Text reason_<key>; ein Argument {t} ist ein Begriff
 // (term_<t>). Gruende aus Sitzungen vor 0.5.1 sind fertiger deutscher Text und bleiben so.
 export const reasonHtml = (r) => {
   if (typeof r === 'string') return esc(r);
-  const one = (lang) => {
-    const args = (r.args || []).map((a) => (a && typeof a === 'object' ? D[lang]['term_' + a.t] ?? a.t : a));
+  return pair((lang) => {
+    const args = (r.args || []).map((a) => textOf(lang, a));
     const text = D[lang]['reason_' + r.key];
-    return esc(text == null ? [r.key, ...args].join(' ') : fmt(text, args));
-  };
-  return `<span lang="en">${one('en')}</span><span lang="de">${one('de')}</span>`;
+    return text == null ? [r.key, ...args].join(' ') : fmt(text, args);
+  });
 };
+
+// Text in der aktuellen Sprache (fuer title/aria-label/Meldungen)
 export const S = (key, ...args) => {
   const lang = document.documentElement.lang === 'de' ? 'de' : 'en';
   return fmt(D[lang][key] ?? key, args);

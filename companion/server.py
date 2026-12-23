@@ -24,7 +24,10 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
+from . import files
+from . import messages
 from . import session as sess
+from . import updates
 from .detect import Analyzer, Busy
 from .thumbs import thumb_bytes
 
@@ -283,8 +286,9 @@ class Handler(BaseHTTPRequestHandler):
         if self.command != "HEAD":
             self.wfile.write(body)
 
-    def _error(self, status, message, **extra):
-        self._send(status, {"error": message, **extra})
+    def _error(self, status, key, *args, **extra):
+        message = messages.msg(key, *args)
+        self._send(status, {"error": messages.text(message, "de"), **message, **extra})
 
     def _host_ok(self):
         name, port = split_host(self.headers.get("Host") or "")
@@ -308,15 +312,15 @@ class Handler(BaseHTTPRequestHandler):
     def _body(self):
         n = int(self.headers.get("Content-Length") or 0)
         if n > MAX_BODY:
-            raise sess.SessionError("Anfrage zu gross", 413)
+            raise messages.SessionError("err_body_large", status=413)
         if n == 0:
             return {}
         try:
             data = json.loads(self.rfile.read(n).decode("utf-8"))
         except ValueError:
-            raise sess.SessionError("ungueltiges JSON")
+            raise messages.SessionError("err_bad_json")
         if not isinstance(data, dict):
-            raise sess.SessionError("JSON-Objekt erwartet")
+            raise messages.SessionError("err_json_object")
         return data
 
     # -- Dispatch ----------------------------------------------------------------
@@ -344,30 +348,32 @@ class Handler(BaseHTTPRequestHandler):
         passive = path == "/api/events" or (self.command == "GET" and path == "/api/session")
         try:
             if not self._host_ok():
-                return self._error(403, "Host nicht erlaubt")
+                return self._error(403, "err_host")
             if path.startswith("/static/"):
                 return self._static(path[len("/static/"):])
             if not self._token_ok(query):
-                return self._error(403, "Token fehlt oder ist falsch")
+                return self._error(403, "err_token")
             if not passive:
                 self.app.last_activity = time.time()
             if path == "/":
                 return self._static("index.html")
+            if path == "/api/update":
+                return self._update()
             if path.startswith("/api/"):
                 return self._api(path[5:], query)
-            return self._error(404, "nicht gefunden")
-        except sess.SessionError as e:
-            return self._error(e.status, str(e), **e.extra)
+            return self._error(404, "err_not_found")
+        except messages.SessionError as e:
+            return self._error(e.status, e.message["key"], *e.message["args"], **e.extra)
         except (BrokenPipeError, ConnectionResetError):
             return None
         except Exception as e:                # noqa: BLE001
             self.app.analyzer.report(f"FEHLER: {self.command} {path}: {e!r}")
-            return self._error(500, "interner Fehler")
+            return self._error(500, "err_internal")
 
     def _static(self, rel):
         full = os.path.normpath(os.path.join(STATIC, rel))
         if not full.startswith(STATIC + os.sep) or not os.path.isfile(full):
-            return self._error(404, "nicht gefunden")
+            return self._error(404, "err_not_found")
         ctype = mimetypes.guess_type(full)[0] or "application/octet-stream"
         if full.endswith((".js", ".mjs")):
             ctype = "text/javascript"
@@ -383,6 +389,18 @@ class Handler(BaseHTTPRequestHandler):
 
     # -- API ---------------------------------------------------------------------
 
+    def _update(self):
+        """Update-Hinweis: der Server fragt nach, nicht der Browser (Content-Security-Policy)."""
+        if self.command == "POST":
+            b = self._body()
+            if "enabled" in b:
+                updates.set_enabled(b["enabled"])
+            if "hide" in b:
+                updates.hide(b["hide"])
+        elif self.command != "GET":
+            return self._error(404, "err_not_found")
+        return self._send(200, updates.check())
+
     def _api(self, route, query):
         s, a = self.app.session, self.app.analyzer
         m = self.command
@@ -392,8 +410,8 @@ class Handler(BaseHTTPRequestHandler):
             state = s.public_state()
             state["analysis"] = dict(a.progress)
             try:
-                from .detect import _acn
-                state["formats"] = list(_acn().ASPECT_RATIOS)
+                from .detect import formats
+                state["formats"] = formats()
             except Exception:       # noqa: BLE001 - ohne cv2 bleibt die Liste leer
                 state["formats"] = []
             return self._send(200, state)
@@ -402,7 +420,7 @@ class Handler(BaseHTTPRequestHandler):
         if route == "log" and m == "GET":
             return self._send(200, {"lines": list(a.log)[-300:]})
         if route == "result" and m == "GET":
-            return self._send(200, sess.read_json(s.path("result.json"), {}) or {})
+            return self._send(200, files.read_json(s.path("result.json"), {}) or {})
         if route == "summary" and m == "GET":
             entries, warnings = s.build_plan()
             return self._send(200, {"summary": s.public_state()["summary"],
@@ -413,7 +431,7 @@ class Handler(BaseHTTPRequestHandler):
             img = s.image(mt.group(1))
             src = s.export_path(img)
             if not src or not os.path.exists(src):
-                return self._error(404, "kein Export")
+                return self._error(404, "err_no_export")
             data = thumb_bytes(src, s.path("thumbs"), str(img["id"]),
                                (query.get("w") or ["320"])[0], s.straight_deg(img))
             return self._send(200, data, "image/jpeg",
@@ -429,7 +447,7 @@ class Handler(BaseHTTPRequestHandler):
             b = self._body()
             patch = {k: b[k] for k in ("crop", "group", "decision", "straighten") if k in b}
             if not patch:
-                raise sess.SessionError("nichts zu aendern")
+                raise messages.SessionError("err_nothing_change")
             s.patch_images(b.get("ids") or [], patch)
             return self._send(200, {"ok": True})
         if m == "POST":
@@ -482,7 +500,7 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(200, {"ok": True})
                 self.app.stop("quit")
                 return None
-        return self._error(404, "unbekannte Route")
+        return self._error(404, "err_route")
 
     def _events(self):
         self.send_response(200)
@@ -564,9 +582,9 @@ def make_server(session, port=0, token=None, watch_pid=None, idle_seconds=IDLE_S
 
 
 def write_server_info(app):
-    sess.atomic_write_json(app.session.path("server.json"), {
+    files.atomic_write_json(app.session.path("server.json"), {
         "pid": os.getpid(), "port": app.port, "token": app.token,
-        "url": app.url, "started": sess.now_iso()})
+        "url": app.url, "started": files.now_iso()})
 
 
 def serve(app, start_analysis=True, tui=False, window=False):

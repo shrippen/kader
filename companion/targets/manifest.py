@@ -12,7 +12,8 @@ import io
 import os
 
 from . import Target, OUTPUT_MARKER
-from ..session import atomic_write_json, crop_to_pixels, now_iso
+from ..crops import crop_to_pixels
+from ..files import atomic_write_json, now_iso
 
 JSON_NAME = "crops.json"
 CSV_NAME = "crops.csv"
@@ -26,7 +27,6 @@ COORDINATES = ("crop: normalized [left, top, right, bottom]; if angle is set, re
 
 class ManifestTarget(Target):
     name = "json"
-    straightens = True      # Winkel steht in der Datei; der Verbraucher entscheidet
     writes_out = True
 
     def apply(self, session, plan):

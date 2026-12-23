@@ -1,9 +1,10 @@
 // Companion-UI: Hauptmodul (Kopf, Phasen, Werkzeugleiste, Einstellungen, Fertig/Zurueck).
 import { api, events, setDegLookup } from './api.js';
-import { T, S, esc } from './i18n.js';
+import { T, S, esc, msgHtml } from './i18n.js';
 import { store, setLS, byId, isEditable, selectedIds } from './store.js';
 import { guard, toast, dialog, live, fresh } from './ui.js';
 import { initGallery, renderGallery, setSelection } from './gallery.js';
+import { initUpdate } from './update.js';
 import { initEditor, openEditor, refreshEditor, isOpen } from './editor.js';
 
 const $ = (id) => document.getElementById(id);
@@ -12,7 +13,7 @@ const standalone = () => !!store.s && store.s.mode === 'standalone';
 // Ziel als Elementpaar, bei Ausgabeordner mit Pfad
 const targetHtml = (s) => T('tgt_' + s.target.name) + (s.target.out ? ` <code>${esc(s.target.out)}</code>` : '');
 // Zahl der "tgt_<name>_limitN"-Zeilen je Ziel (siehe i18n.js)
-const TARGET_LIMITS = { copies: 3, json: 2, xmp: 4, rawtherapee: 4, darktable_xmp: 4 };
+const TARGET_LIMITS = { copies: 3, json: 2, xmp: 3, rawtherapee: 3, darktable_xmp: 4 };
 let settingsBuilt = false;
 let refreshTimer = null;
 let logLines = [];
@@ -100,7 +101,7 @@ function renderNotice() {
     const res = store.result || {};
     const imgs = Object.values(res.images || {});
     const cnt = (k) => imgs.filter((i) => i.status === k).length;
-    // Fehler zuerst, dann Hinweise (etwa "Winkel nicht uebertragen")
+    // Fehler zuerst, dann Hinweise (etwa "Crop entfernt")
     const msgs = Object.entries(res.images || {}).filter(([, v]) => v.message && (v.status === 'error' || standalone()))
       .sort(([, a], [, b]) => (b.status === 'error') - (a.status === 'error'));
     const ok = s.phase === 'applied';
@@ -108,9 +109,9 @@ function renderNotice() {
     const title = ok ? 'applied_msg' + sfx : (standalone() ? 'failed_msg_standalone' : 'failed_msg');
     host.innerHTML = `<div class="callout ${ok ? 'callout-ok' : 'callout-danger'} notice"><div><strong>${T(title)}</strong>
       ${standalone() ? `<div class="field-hint">${T('target')}: ${targetHtml(s)}</div>` : ''}
-      ${res.message ? `<div class="field-hint">${esc(res.message)}</div>` : ''}
+      ${res.message ? `<div class="field-hint">${msgHtml(res.message)}</div>` : ''}
       ${imgs.length ? `<div class="field-hint">${T('result_ok')}: ${cnt('ok')} · ${T('result_skipped')}: ${cnt('skipped')} · ${T('result_error')}: ${cnt('error')}</div>` : ''}
-      ${msgs.length ? `<ul class="field-hint reasons">${msgs.slice(0, 8).map(([id, v]) => `<li>${esc((byId(id) || {}).filename || id)}: ${esc(v.message)}</li>`).join('')}</ul>` : ''}
+      ${msgs.length ? `<ul class="field-hint reasons">${msgs.slice(0, 8).map(([id, v]) => `<li>${esc((byId(id) || {}).filename || id)}: ${msgHtml(v.message)}</li>`).join('')}</ul>` : ''}
       </div>${reopen}</div>`;
   } else if (s.mode === 'folder') {
     const ref = s.summary.ref;
@@ -157,7 +158,6 @@ function targetCardHtml(o, current, editable) {
     <p>${T('tgt_' + o.name + '_tagline')}</p>
     <p class="field-hint">${T('tgt_' + o.name + '_desc')}</p>
     <ul class="target-limits field-hint">${limits}</ul>
-    <p class="field-hint">${T(o.straightens ? 'target_straightens_yes' : 'target_straightens_no')}</p>
     ${o.out ? `<p class="field-hint">${T('target_out_hint', o.out)}</p>` : ''}
     ${incompat}
   </button>`;
@@ -218,13 +218,11 @@ function renderToolbar() {
 
 const GUIDE_LANGS = ['en', 'de'];
 const GUIDE_RULES = ['guide_fill', 'guide_border', 'guide_holes', 'guide_roll'];
-const FORMATS_FALLBACK = ['35mm', '6x6', '6x7', '6x9', '4x5'];
 function renderSettings() {
   const s = store.s, st = s.settings;
   $('settings-summary').innerHTML = T('settings_title');
   if (!settingsBuilt) {
     settingsBuilt = true;
-    const fmts = (s.formats && s.formats.length ? s.formats : FORMATS_FALLBACK);
     $('settings-body').innerHTML = `
       <div class="panel-grid">
         <div class="field range" id="rg-g"><label for="st-green">${T('threshold_green')}</label><div class="range-row"><input id="st-green" type="range" min="0" max="100"><output class="range-out" id="st-green-out"></output></div></div>
@@ -232,7 +230,7 @@ function renderSettings() {
         <div class="field wide"><span class="field-hint" id="st-hint"></span></div>
       </div>
       <div>
-        <div class="setting"><b>${T('format')}</b><div class="ctl"><div class="seg" role="group" id="st-format">${fmts.map((f) => `<button type="button" data-format="${esc(f)}" aria-pressed="false">${esc(f)}</button>`).join('')}</div></div></div>
+        <div class="setting"><b>${T('format')}</b><div class="ctl"><div class="seg" role="group" id="st-format">${s.formats.map((f) => `<button type="button" data-format="${esc(f)}" aria-pressed="false">${esc(f)}</button>`).join('')}</div></div></div>
         <div class="setting"><b>${T('aspect')}</b><span>${T('aspect_h')}</span><div class="ctl"><input class="input" id="st-aspect" aria-label="${esc(S('aspect'))}" type="number" step="0.01" min="0.2" max="5" inputmode="decimal"></div></div>
         <div class="setting"><b>${T('film_border')}</b><span>${T('film_border_h')}</span><div class="ctl"><input class="input" id="st-fbl" aria-label="${esc(S('film_border'))}" type="number" min="0" max="255" inputmode="numeric"></div></div>
         <div class="setting"><b>${T('no_penalty')}</b><div class="ctl"><button type="button" class="switch" role="switch" aria-checked="false" id="st-nopen" aria-label="${esc(S('no_penalty'))}"><span class="switch-track"></span></button></div></div>
@@ -240,6 +238,7 @@ function renderSettings() {
       </div>
       <div class="settings-actions"><button type="button" class="btn btn-accent btn-sm" data-act="redetect" id="st-redetect"></button>
         <span class="field-hint">${T('redetect_hint')}</span></div>
+      <div class="setting" id="st-update-row" hidden><b>${T('update_check')}</b><span>${T('update_check_h')}</span><div class="ctl"><button type="button" class="switch" role="switch" aria-checked="false" id="st-update" aria-label="${esc(S('update_check'))}"><span class="switch-track"></span></button></div></div>
       <div class="settings-actions"><button type="button" class="btn btn-outline btn-sm" data-act="cleanup">${T('cleanup')}</button>
         <button type="button" class="btn btn-outline btn-sm" data-act="quit">${T('quit')}</button></div>`;
   }
@@ -254,7 +253,7 @@ function renderSettings() {
   const editable = isEditable();
   btn.disabled = !editable || !sel.length || store.analysis.busy;
   btn.classList.toggle('is-busy', !!store.analysis.busy);
-  $('settings-body').querySelectorAll('input,button.switch,#st-format button,[data-act="cleanup"]').forEach((n) => { n.disabled = !editable && !n.matches('[data-act="cleanup"]'); });
+  $('settings-body').querySelectorAll('input,button.switch:not(#st-update),#st-format button,[data-act="cleanup"]').forEach((n) => { n.disabled = !editable && !n.matches('[data-act="cleanup"]'); });
 }
 
 function updateZones() {
@@ -440,6 +439,7 @@ async function main() {
   initGallery({ refresh, openEditor: (id) => openEditor(id), onSelection: () => { renderToolbar(); renderSettings(); renderActionbar(); } });
   initEditor({ refresh, onClose: () => renderAll() });
   await refresh();
+  initUpdate();
   activityPings();
   const es = events((ev) => {
     if (ev.type === 'bye') { store.offline = ev.reason || 'quit'; renderNotice(); return; }

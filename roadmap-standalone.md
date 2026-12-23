@@ -125,7 +125,8 @@ Projekt *heute schon* für Nutzer ohne darktable brauchbar.
       anstandslos gelesen und der Crop pixelgenau angewendet (662×896 wie im Plan). Kein Bug gefunden.
 - [x] **Lightroom / generisches XMP**: Ziel `xmp` schreibt `crs:HasCrop`/`crs:Crop*`/`xmp:Label` in `<Name>.xmp` und lässt
       vorhandene Werte, Präfixe und das xpacket stehen. Annahme: Adobe speichert den Crop in Sensorlage; die Orientierung
-      kommt aus dem RAW-Kopf (TIFF-basierte RAWs) oder über rawpy. **Nicht gegen Lightroom geprüft.** Kein Winkel.
+      kommt aus dem RAW-Kopf (TIFF-basierte RAWs) oder über rawpy. Winkel (`crs:CropAngle`) ebenso.
+      **Nicht gegen Lightroom geprüft**, nur gegen darktables Lightroom-Import.
 - [x] Zusätzlich (nicht in der ursprünglichen Liste): **RAW ohne externes Programm** über `rawpy` (LibRaw). Damit läuft
       das Werkzeug mit RAWs, ohne dass darktable oder RawTherapee installiert sind. Getestet mit einer erzeugten DNG.
 - [ ] **Capture One**: **zurückgestellt.** Eigenes Sidecar-Format (`.cos` in `CaptureOne/Settings*`), ohne Nutzer mit
@@ -290,8 +291,8 @@ ohne SSH-Tunnel kam ein Browser auf einem anderen Rechner gar nicht erst bis zum
 
 Ein Hinweis, wenn es ein neueres Release gibt, für AppImage, Windows-`.exe`, `install.sh` und `pip`: dort meldet sonst niemand Updates. Ein Flathub-Build bekäme keinen, das darktable-Lua-Plugin auch nicht. Format, Plattformen und Regeln: `shrippen.github.io/overview/VERSIONS.md`.
 
-- [ ] Prüfung an einer Stelle in Python: höchstens einmal am Tag `https://shrippen.github.io/versions.json` (Projekt `kader`), Antwort im Konfigurationsordner gespeichert, still bei Fehlern; nur Format 1 und `https`-Links
-- [ ] Anzeige im Startdialog der App und in der Companion-Web-UI als Kante `.callout.has-x` mit Link; der Server fragt, nicht der Browser. „Ausblenden“ gilt bis zur nächsten Version
-- [ ] Abschaltbar in den Einstellungen und per `KADER_UPDATE_CHECK=0`; im Demo-Modus immer aus; Build-Schalter, damit ein Store-Build sie weglässt
-- [ ] README: was abgerufen wird (`https://shrippen.github.io/versions.json` ohne Parameter, höchstens einmal am Tag) und wie man es abschaltet
+- [x] Prüfung an einer Stelle in Python: höchstens einmal am Tag `https://shrippen.github.io/versions.json` (Projekt `kader`), Antwort im Konfigurationsordner gespeichert, still bei Fehlern; nur Format 1 und `https`-Links
+- [x] Anzeige im Startdialog der App und in der Companion-Web-UI als Kante `.callout.has-x` mit Link; der Server fragt, nicht der Browser. „Ausblenden“ gilt bis zur nächsten Version
+- [x] Abschaltbar in den Einstellungen und per `KADER_UPDATE_CHECK=0`; im Demo-Modus immer aus; ab Werk an. Einen Build-Schalter gibt es erst mit dem ersten Store-Build
+- [x] README: was abgerufen wird (`https://shrippen.github.io/versions.json` ohne Parameter, höchstens einmal am Tag) und wie man es abschaltet
 - [ ] Nach jedem Release `python3 ../shrippen.github.io/overview/tools/build-versions.py` und `docs/versions.json` dort committen

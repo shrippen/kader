@@ -28,7 +28,7 @@ darktable und Kalibrierung:
   python -m companion serve --job job.json       neue Sitzung aus einem Job (Lua)
   python -m companion serve --session DIR        bestehende Sitzung fortsetzen
   python -m companion serve --folder Testphotos  Kalibrierung (reviews.json)
-                            [--results review_data/results.json]
+                            [--results ergebnisse.json]
                             [--reviews review_data/reviews.json]
   python -m companion cleanup [--days 14]        alte Sitzungen loeschen
 """
@@ -39,13 +39,16 @@ import sys
 import webbrowser
 
 from . import converters
+from . import files
 from . import session as sess
 from . import targets
 from . import tui
 from . import window
 from .export import is_raw
+from .messages import SessionError, msg, say
 from .server import acquire_lock, make_server, serve
 from .sources import folder_job, standalone_job
+from .upgrade import upgrade
 
 COMMANDS = ("open", "check", "serve", "cleanup", "darktable-plugin")
 
@@ -150,7 +153,7 @@ def _server_args(p):
 def _serve(args):
     if args.latest_folder:
         folders = [d for d in sess.list_sessions(args.root)
-                   if (sess.read_json(os.path.join(d, "state.json"), {}) or {}).get("mode") == "folder"]
+                   if (files.read_json(os.path.join(d, "state.json"), {}) or {}).get("mode") == "folder"]
         if not folders:
             print("keine Ordner-Sitzung gefunden; erst ohne --latest-folder starten", file=sys.stderr)
             return 1
@@ -181,8 +184,8 @@ def _open(args):
             return 1
     try:
         job = standalone_job(args.folder, films=args.films)
-    except sess.SessionError as e:
-        print(f"Fehler: {e}", file=sys.stderr)
+    except SessionError as e:
+        print(say("start_error", e.message), file=sys.stderr)
         return 1
     folder = job["folder"]
     paths = [i["path"] for i in job["images"]]
@@ -193,8 +196,7 @@ def _open(args):
         avail = converters.available()
         if not converter or not avail.get(converter):
             bad = converter or args.converter
-            print(f"Fehler: RAW-Konverter '{bad}' nicht verfuegbar. Moeglich: darktable-cli, "
-                  "rawtherapee-cli oder 'pip install rawpy'.", file=sys.stderr)
+            print(say("start_error", msg("start_no_converter", bad)), file=sys.stderr)
             return 1
     out = os.path.abspath(args.out or os.path.join(folder, targets.DEFAULT_OUT_DIR))
     job.update(target=target, converter=converter, out=out)
@@ -234,7 +236,7 @@ def _find_standalone(root, folder, target, items):
     Sitzungssperre (``Session.add_images``). Rueckgabe: Session oder None."""
     have = {i["path"] for i in items}
     for d in reversed(sess.list_sessions(root)):
-        st = sess.read_json(os.path.join(d, "state.json"), {}) or {}
+        st = files.read_json(os.path.join(d, "state.json"), {}) or {}
         if st.get("mode") != targets.MODE_STANDALONE or st.get("target") != target:
             continue
         if (st.get("source") or {}).get("folder") != folder:
@@ -248,14 +250,14 @@ def _find_standalone(root, folder, target, items):
 
 def _report_running(s, open_browser):
     """Ein anderer Prozess bedient die Sitzung schon: dessen URL nennen statt mitzubedienen."""
-    info = sess.read_json(os.path.join(s.dir, "server.json"))
+    info = files.read_json(os.path.join(s.dir, "server.json"))
     url = info and info.get("url")
     if url:
         print(f"Sitzung wird bereits bedient: {url}", flush=True)
         if open_browser:
             webbrowser.open(url)
     else:
-        print("Sitzung wird bereits von einem anderen Prozess bedient.", file=sys.stderr)
+        print(say("start_busy"), file=sys.stderr)
     return 0
 
 
@@ -263,12 +265,13 @@ def _run(s, args, open_browser, watch_pid, use_tui=False, use_window=False, bind
     lock = lock or acquire_lock(s.dir)           # gehalten, solange dieser Prozess laeuft
     if lock is None:
         return _report_running(s, open_browser)
+    upgrade(s)
     sess.cleanup_old(args.root)                  # 14-Tage-Regel, nebenbei
     try:
         app = make_server(s, args.port, watch_pid=watch_pid,
                           idle_seconds=args.idle_minutes * 60, bind=bind)
     except OSError as e:                         # Adresse fremd, Port belegt, kein IPv6 ...
-        print(f"Fehler: Server kann nicht auf {bind}:{args.port or 'auto'} lauschen: {e}", file=sys.stderr)
+        print(say("start_error", msg("start_no_listen", f"{bind}:{args.port or 'auto'}", str(e))), file=sys.stderr)
         return 1
     if args.port and app.port != args.port:
         print(f"Hinweis: Port {args.port} belegt, nutze {app.port}.", file=sys.stderr)
@@ -299,7 +302,7 @@ def _check(folder):
         return 0
     try:
         job = standalone_job(folder)
-    except sess.SessionError as e:
+    except SessionError as e:
         print(f"Fehler: {e}", file=sys.stderr)
         return 1
     paths = [i["path"] for i in job["images"]]

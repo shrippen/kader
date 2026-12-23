@@ -96,6 +96,19 @@ Die Rolle liefert auch hier Größe und Maßstab für alle ihre Bilder. Im Crop-
 - Die Gruppe wird ans Ziel weitergegeben: in darktable, RawTherapee und Lightroom als **Farblabel** (rot/gelb/grün),
   in `crops.json`/`crops.csv` als Spalte `label`.
 
+### Bekannte Rollen
+
+Mit „Fertig“ merkt sich Kader je Kleinbild-Rolle die Rahmengröße als Anteil der Bildkante, dazu Kamera und Bildgröße.
+Sind sich die letzten Rollen derselben Kamera einig (mindestens zwei, höchstens 3 % Abstand), hilft diese Größe bei
+neuen Rollen, deren Perforation keinen Maßstab liefert, vor allem bei kurzen oder unterbelichteten: Sie entscheidet
+zwischen ähnlich starken Kanten, und eine schwach gemessene Größe gilt, wenn sie mit ihr übereinstimmt. Klare Kanten
+gehen vor. Änderst du den Abstand der Kamera, ruht das Vorwissen ab der ersten fertigen Rolle mit mindestens drei Bildern
+im neuen Abstand, bis sich die letzten Rollen wieder einig sind.
+
+Die Datei `known_rolls.json` bleibt auf deinem Rechner (Linux `~/.config/kader/`, Windows `%APPDATA%\kader\`) und
+enthält weder Datei- noch Ordnernamen; löschen setzt das Vorwissen zurück. Ohne Kamera in den Bilddaten (so bei RAWs,
+die `rawpy` umwandelt) und bei der Erkennung direkt aus dem darktable-Plugin wirkt es nicht.
+
 ## Installation
 
 ### Herunterladen (Windows, Linux)
@@ -106,6 +119,9 @@ Ordner mit den Scans, danach öffnet sich die Prüfung im Browser; ein kleines F
 Kader. RAWs werden ohne weitere Programme entwickelt (rawpy ist enthalten). Die exe ist nicht signiert (SmartScreen:
 „Weitere Informationen“ → „Trotzdem ausführen“), das AppImage muss einmal ausführbar gemacht werden. Bauen:
 [packaging/README.md](packaging/README.md).
+
+Fenster, Dialoge samt Fehlermeldungen und die Terminal-Anzeige (`--tui`) sind auf deutschem System deutsch, sonst englisch;
+`KADER_LANG=de` oder `KADER_LANG=en` legt die Sprache fest.
 
 **Mit darktable oder RawTherapee**, ohne Terminal:
 
@@ -183,9 +199,8 @@ kader ~/Scans/2026-09            # = kader open ~/Scans/2026-09
 2. RAWs werden mit einem **RAW-Konverter** in voller Auflösung entwickelt, ohne einen vorhandenen Crop; dann läuft die
    Erkennung und die Web-UI öffnet sich im Browser.
 3. Oben in der Web-UI wählst du das **Ziel** – wofür „Fertig“ den Crop schreibt (siehe [Ziele](#ziele)). Ein
-   Vorschlag ist schon markiert; jede Option erklärt ausführlich, was sie tut, ob sie Schräglage geradestellen kann und
-   ob es in dieser Sitzung Bilder gibt, für die sie nichts schreibt (z. B. JPEGs bei `xmp`). Das Ziel lässt sich
-   jederzeit vor „Fertig“ wechseln, danach über „Zurück zur Prüfung“ erneut.
+   Vorschlag ist schon markiert; jede Option erklärt ausführlich, was sie tut und ob es in dieser Sitzung
+   Bilder gibt, für die sie nichts schreibt (z. B. JPEGs bei `xmp`). Das Ziel lässt sich jederzeit vor „Fertig“ wechseln, danach über „Zurück zur Prüfung“ erneut.
 4. Prüfen und korrigieren wie gewohnt (siehe [Web-UI](#web-ui)).
 5. **Fertig**: die Ansicht wird gesperrt und der Plan **sofort** auf das gewählte Ziel angewendet. Das Ergebnis (OK /
    übersprungen / Fehler, Hinweise je Bild) steht oben in der Web-UI.
@@ -223,8 +238,8 @@ kader open ~/Scans --target xmp --films 33 34 --converter rawpy --out ~/Export -
 |------|----------|---------------|---------------------------|
 | `copies` | zugeschnittene Kopien `OUT/<Rolle>/<Name>` + `crops.json`/`crops.csv` | ja, beim Schneiden | nur JPEG/TIFF/PNG im Ordner |
 | `json` | `OUT/crops.json` und `OUT/crops.csv` (Crop normiert und in Pixeln, Winkel, Gruppe) | Winkel in der Datei | RAWs ohne bekannte Sidecars |
-| `xmp` | Adobe-Sidecar `<Name>.xmp`: `crs:HasCrop`, `crs:Crop*`, Farblabel `xmp:Label` | nein | eine Adobe-XMP (`crs:`) liegt neben einem RAW |
-| `rawtherapee` | Profil `<Datei>.pp3`: `[Crop]`, `[General] ColorLabel` | nein | ein `.pp3` liegt im Ordner |
+| `xmp` | Adobe-Sidecar `<Name>.xmp`: `crs:HasCrop`, `crs:Crop*`, Farblabel `xmp:Label` | ja, `crs:CropAngle` | eine Adobe-XMP (`crs:`) liegt neben einem RAW |
+| `rawtherapee` | Profil `<Datei>.pp3`: `[Crop]`, `[Rotation]`, `[General] ColorLabel` | ja, `[Rotation] Degree` | ein `.pp3` liegt im Ordner |
 | `darktable_xmp` | darktable-Sidecar `<Datei>.xmp`: History-Schritte `crop` (und `ashift`), Farblabel | ja, Modul „Drehen und Perspektive“ | eine darktable-XMP liegt im Ordner |
 | `darktable` | über das Lua-Plugin, siehe [Nutzung mit darktable](#nutzung-mit-darktable) | ja | – (nur aus darktable) |
 | `reviews` | Kalibrierung, siehe [Kalibrierung](#kalibrierung-und-ground-truth) | Winkel als Referenz | – |
@@ -234,8 +249,8 @@ gleichberechtigt mit ausführlicher Erklärung und lässt dich jederzeit wechsel
 Sidecar im Ordner – der häufigste Fall bei frisch digitalisierten Rollen – schlägt `auto` `json`/`copies` vor, auch wenn
 du eigentlich `xmp` oder `rawtherapee` willst; wähle dann in der Web-UI bewusst um.
 
-Die Originale werden nie verändert. Sidecars werden **ergänzt**: vorhandene Einstellungen bleiben stehen, nur Crop und
-Farblabel werden gesetzt. Ausgabeordner tragen die Markierung `.autocrop-output` und werden bei der nächsten Suche übersprungen.
+Die Originale werden nie verändert. Sidecars werden **ergänzt**: vorhandene Einstellungen bleiben stehen, nur Crop, Winkel
+und Farblabel werden gesetzt. Ausgabeordner tragen die Markierung `.kader-output` und werden bei der nächsten Suche übersprungen.
 
 `xmp` schreibt nur für proprietäre RAWs. Enthält eine Sitzung auch JPEG/TIFF/PNG/DNG, werden diese von `xmp` nicht
 geschrieben – die Web-UI markiert sie mit einer Kachel „nicht geschrieben“ und erklärt es im Crop-Editor, **bevor** du
@@ -247,14 +262,16 @@ Grenzen der Ziele (ehrlicher Stand):
   ICC-Profil und EXIF; 16-Bit-TIFF/PNG behalten die Bittiefe, aber ohne ICC-Profil und EXIF.
 - **`xmp`**: nur für proprietäre RAWs (Lightroom liest für JPEG/TIFF/DNG keine Sidecars; diese Bilder werden
   übersprungen). Die Crop-Werte werden in die Sensorlage der RAW-Datei umgerechnet (Orientierung aus dem RAW-Kopf bzw.
-  über rawpy); diese Annahme über Adobes Koordinaten ist **nicht gegen Lightroom geprüft**. Lightroom übernimmt geänderte
-  Sidecars erst mit „Metadaten aus Datei lesen“. Ein Schräglagen-Winkel wird nicht übertragen; der Crop geht achsparallel
-  im Originalrahmen hinüber (Hinweis im Ergebnis).
+  über rawpy). Crop und Winkel sind mit darktables Lightroom-Import geprüft (4.6), **nicht mit Lightroom selbst**.
+  Lightroom übernimmt geänderte Sidecars erst mit „Metadaten aus Datei lesen“. Ragt eine Ecke des gedrehten Crops über
+  das Foto hinaus, rückt sie an den Rand, der Crop wird dort kleiner.
 - **`rawtherapee`**: Crop in Pixeln des analysierten Rahmens. Mit `--converter rawtherapee` ist das RawTherapees eigener
-  Rahmen; mit einem anderen Konverter kann er um einige Pixel abweichen (Hinweis im Ergebnis). Kein Winkel. Ein neu
-  angelegtes `.pp3` enthält nur Crop und Label – RawTherapee nimmt für den Rest seine eingebauten Standards, nicht dein
-  Standardprofil. Besser: Bilder vorher einmal in RawTherapee öffnen. Gegen RawTherapee selbst nicht getestet.
-- **`darktable_xmp`**: dieselben History-Schritte wie das Plugin (gegen darktable 5.6 per `darktable-cli` geprüft).
+  Rahmen; mit einem anderen Konverter kann er um einige Pixel abweichen (Hinweis im Ergebnis). Ein
+  Winkel, der schon im Profil steht, wird ersetzt: gemessen wird am ungedrehten Bild. „Automatisch füllen“ wird
+  ausgeschaltet, es würde das Bild gegenüber dem Crop vergrößern. Ein neu
+  angelegtes `.pp3` enthält nur Crop, Drehung und Label – RawTherapee nimmt für den Rest seine eingebauten Standards, nicht dein
+  Standardprofil. Besser: Bilder vorher einmal in RawTherapee öffnen. Geprüft mit `rawtherapee-cli` 5.10.
+- **`darktable_xmp`**: dieselben History-Schritte wie das Plugin (gegen darktable 4.6, 5.2 und 5.6 per `darktable-cli` geprüft).
   Vorhandene History bleibt, die neuen Schritte kommen oben drauf; rückgängig gemachte Schritte (ab `history_end`)
   entfallen wie bei jeder neuen Bearbeitung in darktable. Blau/lila bleiben. Eine History in unbekannter Form wird
   nicht angefasst (Fehler im Ergebnis). darktable liest die XMP nur beim **Import**: für schon importierte Bilder
@@ -376,13 +393,13 @@ Unter **Voreinstellungen → Lua → Kader**:
 ## Web-UI
 
 Gilt für alle Ziele. Kacheln nach 🟢 Grün / 🟡 Gelb / 🔴 Rot, Umsortieren per Drag-and-drop, Crop-Editor mit Ziehgriffen
-und Kandidaten, „Größe auf Rolle“, „Auswahl neu erkennen“ mit anderen Einstellungen, Akzeptieren (`A`) und Überspringen (`S`).
+und Kandidaten, Zoom im Editor (Mausrad, `+` `−` `0`; verschieben mit mittlerer Taste oder Leertaste), „Größe auf Rolle“, „Auswahl neu erkennen“ mit anderen Einstellungen, Akzeptieren (`A`) und Überspringen (`S`).
 Kopf und Ablaufleiste zeigen das aktive Ziel. Der Server beendet sich nach 30 Minuten ohne Aktivität; die Sitzung bleibt
 erhalten (ohne darktable: denselben Befehl erneut starten).
 
 **Ziel-Auswahl (eigenständiger Modus):** direkt unter dem Kopf zeigt ein Panel „Ziel: was passiert bei „Fertig“?“ alle
 eigenständigen Ziele als Karten – jede mit Kurzbeschreibung, ausführlichem Absatz, was sie tut und wo Dateien landen,
-Aufzählung ihrer Grenzen (Geradestellen, Ungetestetes, RAW-only, …) und, falls zutreffend, wie viele Bilder dieser
+Aufzählung ihrer Grenzen (Ungetestetes, RAW-only, …) und, falls zutreffend, wie viele Bilder dieser
 Sitzung sie nicht schreiben würde und warum. Ein Vorschlag ist markiert, die aktuell gewählte Karte ebenfalls. Ein Klick
 auf eine andere Karte wechselt sofort (solange die Sitzung nicht gesperrt ist); war die Sitzung vorher schon einmal mit
 einem anderen Ziel fertig, weist ein Hinweis darauf hin, dass dessen Dateien liegen bleiben.
@@ -399,8 +416,7 @@ per Knopf **Tilt anwenden** (Taste T) **geradestellen**; der Winkel ist änderba
 niedriger Sicherheit bitte per Auge prüfen.
 
 Wer dreht: **darktable** mit dem Modul „Drehen und Perspektive“, **`copies`** beim Schneiden, **`json`** schreibt den Winkel
-in die Datei. **`xmp`** und **`rawtherapee`** können nicht drehen; der Editor weist darauf hin, und der Crop wird ohne
-Drehung im Originalrahmen übertragen.
+in die Datei, **`xmp`** und **`rawtherapee`** schreiben ihn in den Sidecar (`crs:CropAngle`, `[Rotation] Degree`).
 
 ## Kalibrierung und Ground Truth
 
@@ -412,11 +428,11 @@ Drehung im Originalrahmen übertragen.
 ./start_review_gui.sh --resume        # letzte Ordner-Sitzung fortsetzen (keine Neuanalyse)
 ```
 
-Das ist das Ziel `reviews`. In der Web-UI zeigt der **Referenz-Test**, wie viele erkannte Crops innerhalb der Toleranz (60 px bei 2000 px langer
+Das ist das Ziel `reviews`. In der Web-UI zeigt der **Referenz-Test**, wie viele erkannte Crops mit allen vier Kanten innerhalb der Toleranz (25 px bei 2000 px langer
 Kante) von deiner Referenz liegen (gesamt und je Gruppe), und Kacheln tragen die Marke *Treffer*/*Abweichung*
 (sortierbar nach Abweichung). Korrigiere falsche Crops im Editor oder bestätige richtige mit **Akzeptieren** (Taste `A`;
 nur akzeptieren, was du gesehen hast). **Fertig** schreibt Korrekturen und bestätigte Crops nach `review_data/reviews.json`
-(`git diff` zeigt die Änderungen). Danach messen: `tools/eval.py`. Das alte Tk-GUI läuft nur noch als `./start_review_gui.sh --tk`.
+(`git diff` zeigt die Änderungen). Danach messen: `tools/eval.py`.
 
 Messen und kalibrieren (Roadmap): `tools/eval.py` (Trefferquote, Leave-One-Film-Out, Tuning/Holdout), `tools/calibrate.py --loo --from-json <eval.json>` (Formelvergleich), `tools/signal_probe.py` (Trennschärfe einzelner Signale), `tools/build_feedback_gt.py` (Companion-Sitzungen als Referenzen; die Bilder bleiben lokal).
 Feedback auswerten (Roadmap Phase 5): `.venv/bin/python tools/feedback_report.py` (vor dem Aufräumen nach 14 Tagen).
@@ -428,8 +444,9 @@ python3 kader.py --debug -o /tmp/debug_crop.jpg '/path/to/ablichtung.jpg'   # Er
 .venv/bin/python -m unittest discover -s tests                                             # Unit-/Integrationstests
 ```
 
-Die JSON-Ausgabe enthält x, y, width, height, confidence, needs_review. Browser-Test: `tests/ui_smoke.py` (benötigt
-Playwright und `Testphotos/`). `tests/test_standalone.py` deckt Ziele, Konverter-Wahl, Bildsuche und CLI ab; der
+Die JSON-Ausgabe enthält x, y, width, height, confidence, needs_review. Browser-Test: `python tests/ui_smoke.py`
+(benötigt Playwright und `playwright install chromium`, sonst `--chromium PFAD`). Er nimmt `Testphotos/Film 27`
+bzw. `--photos ORDNER`, ohne beides gezeichnete Demo-Rollen. `tests/test_standalone.py` deckt Ziele, Konverter-Wahl, Bildsuche und CLI ab; der
 rawpy-Test erzeugt dafür eine DNG (benötigt `rawpy` und `tifffile`, sonst übersprungen). `tests/test_tui.py` prüft die
 Statusanzeige, darunter ein echter Durchlauf in einem Pseudo-Terminal (`pty`): startet `--tui`, drückt `Q`, prüft das
 saubere Ende (benötigt `rich`, sonst übersprungen).
@@ -441,6 +458,9 @@ saubere Ende (benötigt `rich`, sonst übersprungen).
 | `kader.py` | Erkennung: Bildanalyse und Crop-Erkennung (Kern) |
 | `film_scale.py` | Maßstab einer Rolle aus der Perforation |
 | `frame_edges.py` | Rahmen je Rolle aus aufsummierter Kantenevidenz (Kleinbild) |
+| `film_consensus.py` | Gemeinsame Rahmengröße je Rolle, Lage je Bild, Konfidenz (Mittelformat und Rollen ohne Rahmenkanten) |
+| `crop_reasons.py` | Begründungen der Konfidenz als Schlüssel |
+| `crop_rating.py` | Wann ein Crop als Treffer zählt und welche Farbe die Konfidenz ergibt |
 | `companion/` | Companion: lokaler Server, Sitzungen, Web-Oberfläche (`static/`), CLI (`__main__.py`) |
 | `companion/converters.py` | RAW-Konverter (Eingabe-Adapter): darktable, RawTherapee, rawpy |
 | `companion/rawdetect.py` | Erkennungsbild aus dem RAW (Dichtebild, Polung Negativ/Dia je Rolle) |
@@ -456,6 +476,17 @@ saubere Ende (benötigt `rich`, sonst übersprungen).
 | `install.sh` | Installation (`--standalone`: ohne darktable) |
 | `roadmap-standalone.md` | Roadmap zur Unabhängigkeit von darktable, Stand und Namensvorschläge |
 | `scan-howto.md` / `scan-howto.en.md` | Wie man Negative scannt, damit die Erkennung gut funktioniert (deutsch/englisch) |
+
+## Hinweis auf neue Versionen
+
+Kader weist auf eine neuere Version hin, in der Web-Oberfläche und im Startfenster, mit Link zur Release-Seite.
+Geladen oder installiert wird nichts. Ab Werk ist das **an**; ausschalten lässt es sich im Startfenster und in der
+Web-Oberfläche unter „Erkennungs-Einstellungen“ → „Nach neuen Versionen sehen“.
+
+Dafür ruft Kader höchstens einmal am Tag `https://shrippen.github.io/versions.json` ab, ohne Parameter und ohne
+Angaben über dich, deine Bilder oder deine Installation. Antwort und Zeitpunkt stehen in `updates.json` im
+Einstellungsordner (Linux `~/.config/kader/`, Windows `%APPDATA%\kader\`). `KADER_UPDATE_CHECK=0` schaltet die Abfrage
+samt Schalter ab.
 
 ## Name
 

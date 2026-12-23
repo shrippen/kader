@@ -14,6 +14,10 @@ import os
 import sys
 import traceback
 
+from . import messages
+from .files import config_dir
+from .messages import say
+
 
 class _Sink(io.StringIO):
     """Puffer, der auch als ``sys.stdout`` taugt, wenn es (Windows ohne Konsole) keins gibt."""
@@ -38,27 +42,23 @@ def main(argv=None):
     if not folder:
         return 0
 
-    out = _Sink()
+    err = _Sink()               # nur Fehler: die uebrigen Zeilen der Kommandozeile sind deutsch
     try:
-        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+        with contextlib.redirect_stdout(_Sink()), contextlib.redirect_stderr(err):
             from . import __main__ as cli
             code = cli.main(["open", folder, "--window"])
     except SystemExit as exc:
         code = exc.code if isinstance(exc.code, int) else 1
     except Exception:           # noqa: BLE001
-        out.write(traceback.format_exc())
+        err.write(traceback.format_exc())
         code = 1
     if code:
-        _error(out.getvalue().strip() or f"Kader wurde mit Code {code} beendet.")
+        _error(err.getvalue().strip() or say("win_exit_code", code))
     return code
 
 
 def settings_path():
-    if sys.platform == "win32":
-        base = os.environ.get("APPDATA") or os.path.expanduser("~")
-    else:
-        base = os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
-    return os.path.join(base, "kader", "launcher.json")
+    return os.path.join(config_dir(), "launcher.json")
 
 
 def _settings():
@@ -110,13 +110,9 @@ def _offer_plugin():
     try:
         dtplugin.install()
     except (dtplugin.PluginError, OSError) as e:
-        _message("Kader", f"Das Plugin wurde nicht installiert:\n{e}", error=True)
+        _message("Kader", say("win_plugin_failed", messages.of(e)), error=True)
         return
-    _message("Kader", "\n\n".join([
-        "Das darktable-Plugin ist installiert.",
-        "darktable (neu) starten: im Leuchttisch erscheint das Modul „Kader“. Bilder auswählen, "
-        "„Review starten“, im Browser prüfen und „Fertig“, dann in darktable „Plan anwenden“.",
-        "Jetzt kannst du auch direkt einen Ordner prüfen – oder den nächsten Dialog abbrechen."]))
+    _message("Kader", "\n\n".join([say("win_plugin_installed"), say("win_plugin_howto"), say("win_plugin_next")]))
 
 
 def _ask_plugin():
@@ -141,21 +137,17 @@ def _ask_plugin():
 
     frame = tk.Frame(root, bg=COL["bg"], padx=u * 3, pady=u * 2)
     frame.pack()
-    tk.Label(frame, text="darktable gefunden", font=(head, 17, "bold"), bg=COL["bg"],
+    tk.Label(frame, text=say("win_found"), font=(head, 17, "bold"), bg=COL["bg"],
              fg=COL["fg0"], anchor="w").pack(fill="x")
     tk.Label(frame, justify="left", anchor="w", wraplength=u * 48, font=(body, 10), bg=COL["bg"],
-             fg=COL["fg2"], text=(
-                 "Kader kann sich als Plugin in darktable einklinken. Dann prüfst du direkt aus darktable: "
-                 "Bilder auswählen, „Review starten“ – der Zuschnitt landet ohne Umweg in deiner "
-                 "Bearbeitung.\n\nOhne Plugin geht es auch: Kader schreibt dann XMP-Dateien, die darktable "
-                 "beim Import liest.")).pack(fill="x", pady=(u, u * 3))
+             fg=COL["fg2"], text=say("win_offer")).pack(fill="x", pady=(u, u * 3))
     row = tk.Frame(frame, bg=COL["bg"])
     row.pack(fill="x")
     btn = {"font": (head, 12, "bold"), "relief": "flat", "bd": 0, "highlightthickness": 0,
            "padx": u * 2, "pady": u // 2, "cursor": "hand2"}
-    tk.Button(row, text="Plugin installieren", command=lambda: pick("install"), bg=COL["aqua"],
-              fg=COL["bar"], activebackground=COL["aqua_h"], activeforeground=COL["bar"], **btn).pack(side="left")
-    for text, v in (("Nie fragen", "never"), ("Nicht jetzt", "later")):
+    tk.Button(row, text=say("win_install"), command=lambda: pick("install"), bg=COL["primary"],
+              fg=COL["bar"], activebackground=COL["primary_h"], activeforeground=COL["bar"], **btn).pack(side="left")
+    for text, v in ((say("win_never"), "never"), (say("win_later"), "later")):
         wrap = tk.Frame(row, bg=COL["border"], padx=1, pady=1)
         tk.Button(wrap, text=text, command=lambda v=v: pick(v), bg=COL["bg"], fg=COL["fg1"],
                   activebackground=COL["line"], activeforeground=COL["fg0"], **btn).pack()
@@ -184,7 +176,7 @@ def _ask_folder():
     from tkinter import filedialog
     root = tk.Tk()
     root.withdraw()
-    folder = filedialog.askdirectory(title="Kader – Ordner mit den abfotografierten Negativen wählen",
+    folder = filedialog.askdirectory(title=say("win_pick_folder"),
                                      mustexist=True)
     root.destroy()
     return folder or None

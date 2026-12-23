@@ -1,7 +1,7 @@
 """Eingabe-Adapter: RAW -> JPEG in voller Aufloesung, ohne vorhandenen Crop.
 
     RAW ──┬── darktable     darktable-cli + XMP-Historie (Crop aus)      export.py
-          ├── rawtherapee   rawtherapee-cli + .pp3-Profil (Crop aus)
+          ├── rawtherapee   rawtherapee-cli + .pp3-Profil (Crop und Drehung aus)
           └── rawpy         LibRaw ueber das Python-Paket rawpy
           │                 (kein externes Programm, keine Bearbeitung)
           ▼
@@ -18,7 +18,7 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from . import export as dt_export
-from . import pp3, programs
+from . import messages, pp3, programs
 
 DARKTABLE = "darktable"
 RAWTHERAPEE = "rawtherapee"
@@ -71,23 +71,23 @@ def resolve(preferred, raw_paths):
 
 
 def export_many(jobs, on_done, name, workers=4):
-    """jobs: [(id, raw_path, out_path)]; ``on_done(id, out|None, fehler|None)`` je Bild."""
+    """jobs: [(id, raw_path, out_path)]; ``on_done(id, out|None, fehler|None)`` je Bild (fehler: Meldung)."""
     if name in (None, DARKTABLE):
         dt_export.export_many(jobs, on_done, workers)
         return
     if name == RAWTHERAPEE:
         cli = find_rawtherapee_cli()
         if not cli:
-            _fail_all(jobs, on_done, "rawtherapee-cli nicht gefunden")
+            _fail_all(jobs, on_done, messages.msg("err_rt_missing"))
             return
         fn = lambda raw, out, work: _export_rawtherapee(cli, raw, out, work)   # noqa: E731
     elif name == RAWPY:
         if not has_rawpy():
-            _fail_all(jobs, on_done, "rawpy nicht installiert (pip install rawpy)")
+            _fail_all(jobs, on_done, messages.msg("err_rawpy_missing"))
             return
         fn = lambda raw, out, work: _export_rawpy(raw, out)                    # noqa: E731
     else:
-        _fail_all(jobs, on_done, f"unbekannter Konverter: {name}")
+        _fail_all(jobs, on_done, messages.msg("err_unknown_converter", name))
         return
 
     work = tempfile.mkdtemp(prefix="autocrop_export_")
@@ -100,7 +100,7 @@ def export_many(jobs, on_done, name, workers=4):
                     on_done(iid, fut.result(), None)
                 except Exception as e:  # noqa: BLE001 - je Bild melden, nicht abbrechen
                     print(f"WARN: Export {iid}: {e}", file=sys.stderr, flush=True)
-                    on_done(iid, None, str(e))
+                    on_done(iid, None, messages.of(e))
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
@@ -122,17 +122,20 @@ def _has_darktable_xmp(raw):
 
 
 def _export_rawtherapee(cli, raw, out, work_dir):
-    """rawtherapee-cli mit dem Sidecar-Profil, dessen Crop ausgeschaltet ist (wie beim darktable-Export)."""
+    """rawtherapee-cli mit dem Sidecar-Profil, ohne dessen Crop und Drehung.
+    Beides setzt das Ziel neu (targets/rawtherapee.py), gemessen am ungedrehten Bild."""
     os.makedirs(os.path.dirname(out), exist_ok=True)
     side = pp3.sidecar_path(raw)
     if dt_export._up_to_date(out, [raw, side]):
         return out
 
-    # -d: Standardprofil des Nutzers als Basis, -p: Sidecar ohne Crop darueber
+    # -d: Standardprofil des Nutzers als Basis, -p: Sidecar ohne Crop und Drehung darueber
     cmd = [cli, "-o", out, f"-j{JPEG_QUALITY}", "-Y", "-d"]
     if os.path.isfile(side):
         with open(side, encoding="utf-8", errors="replace") as f:
-            stripped = pp3.set_values(f.read(), "Crop", {"Enabled": False})
+            stripped = f.read()
+        for section, values in {"Crop": {"Enabled": False}, **pp3.rotation(0.0)}.items():
+            stripped = pp3.set_values(stripped, section, values)
         prof = tempfile.NamedTemporaryFile("w", suffix=".pp3", dir=work_dir, delete=False, encoding="utf-8")
         with prof:
             prof.write(stripped)
@@ -142,8 +145,8 @@ def _export_rawtherapee(cli, raw, out, work_dir):
     proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=TIMEOUT_S,
                           **programs.run_kwargs())
     if not os.path.exists(out):
-        raise RuntimeError(f"rawtherapee-cli Export fehlgeschlagen ({proc.returncode}): "
-                           f"{(proc.stderr or proc.stdout).strip()[-200:]}")
+        raise messages.MessageError("err_rt_failed", str(proc.returncode),
+                                    (proc.stderr or proc.stdout).strip()[-200:])
     return out
 
 

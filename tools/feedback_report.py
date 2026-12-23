@@ -33,16 +33,11 @@ from collections import Counter, defaultdict
 PROJECT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, PROJECT_DIR)
 
+import crop_rating                      # noqa: E402
+from companion import crops, files, straight   # noqa: E402
 from companion import session as sess   # noqa: E402
+from crop_rating import EDGE_TOL_PX, EDGE_TOL_REF as REF_EDGE, T_GREEN, T_YELLOW, group_of   # noqa: E402
 
-TOL_PX = 60                      # wie tools/eval.py, gilt dort fuer Bilder mit ~2000 px langer Kante
-REF_EDGE = 2000                  # Referenzgroesse der Toleranz; die Exporte sind viel groesser
-
-
-def tolerance(size):
-    """Toleranz in Export-Pixeln: 60 px bei 2000 px langer Kante, proportional skaliert.
-    (Ohne Skalierung waere die Toleranz auf 5520x8280-Exporten viermal zu streng.)"""
-    return TOL_PX * max(size) / float(REF_EDGE) if size else TOL_PX
 PHASE_RANK = {"applied": 3, "locked": 2, "reviewing": 1}
 FACTORS = ["size_agree", "edge_score", "film_trust", "exposure_factor", "roll_factor"]
 
@@ -52,18 +47,13 @@ def auto_group(state, det):
     if not det:
         return "red"
     s = state.get("settings", {})
-    conf = det.get("confidence", 0.0)
-    if conf >= s.get("t_green", 0.5):
-        return "green"
-    if conf >= s.get("t_yellow", 0.3):
-        return "yellow"
-    return "red"
+    return group_of(det.get("confidence", 0.0), s.get("t_green", T_GREEN), s.get("t_yellow", T_YELLOW))
 
 
 def load_sessions(dirs):
     out = []
     for d in dirs:
-        state = sess.read_json(os.path.join(d, "state.json"))
+        state = files.read_json(os.path.join(d, "state.json"))
         if not state or "images" not in state:
             continue
         fb = []
@@ -110,17 +100,23 @@ def collect(sessions):
                "corrected": bool(img.get("manual")), "skip": img.get("decision") == "skip",
                "error": img.get("status") == "error"}
         if row["corrected"] and det and size:
-            d = sess.crop_to_pixels(det["crop"], *size)
-            m = sess.crop_to_pixels(img["manual"]["crop"], *size)
+            d = crops.crop_to_pixels(det["crop"], *size)
+            m = crops.crop_to_pixels(_manual_crop(img, size), *size)
             row.update({"dx": d["x"] - m["x"], "dy": d["y"] - m["y"],
                         "dw": d["width"] - m["width"], "dh": d["height"] - m["height"],
                         "manual_px": m})
-            tol = row["tol"] = tolerance(size)
-            row["size_hit"] = abs(row["dw"]) < tol and abs(row["dh"]) < tol   # wie eval.py
-            row["strict_hit"] = row["size_hit"] and abs(row["dx"]) < tol and abs(row["dy"]) < tol
+            row["tol"] = crop_rating.edge_tolerance(size)
+            row["hit"] = crop_rating.is_hit(crop_rating.edge_deltas(d, m), row["tol"])
             row["symptom"] = symptom(row)
         rows.append(row)
     return rows
+
+
+def _manual_crop(img, size):
+    """Korrektur im Originalrahmen, in dem auch die Erkennung liegt. Ein geradegestellt gesetzter
+    Crop traegt seinen Winkel in ``deg``."""
+    man = img["manual"]
+    return straight.crop_from_straight(man["crop"], size, man["deg"]) if man.get("deg") else man["crop"]
 
 
 def _will_apply(state, img):
@@ -136,11 +132,11 @@ def _will_apply(state, img):
 def symptom(row):
     """Roadmap Phase 0: welches Fehlermuster? Automatisch unterscheidbar sind Groesse und
     Position; "Nachbarframe" oder "Filmhalterkante" erkennt man nur am Bild selbst."""
-    if row.get("strict_hit"):
+    if row["hit"]:
         return "ok"
-    size_bad = not row["size_hit"]
+    size_bad = abs(row["dw"]) >= row["tol"] or abs(row["dh"]) >= row["tol"]
     pos_bad = abs(row["dx"]) >= row["tol"] or abs(row["dy"]) >= row["tol"]
-    if size_bad and pos_bad:
+    if size_bad == pos_bad:          # auch: beide knapp darunter, zusammen aber ueber der Toleranz
         return "Groesse+Position"
     return "Groesse" if size_bad else "Position bei richtiger Groesse"
 
@@ -151,16 +147,16 @@ def summarize(rows):
     for g in ("green", "yellow", "red"):
         rs = [r for r in rows if r["auto"] == g and r["has_detection"]]
         cor = [r for r in rs if r["corrected"]]
-        bad = [r for r in cor if not r.get("strict_hit", True)]
+        bad = [r for r in cor if not r.get("hit", True)]
         out["groups"][g] = {"n": len(rs), "corrected": len(cor), "bad": len(bad),
                             "median_conf": _median([r["conf"] for r in rs if r["conf"] is not None])}
     for r in rows:
         if r["auto"] != r["final"]:
             out["moves"][f"{r['auto']}->{r['final']}"] += 1
-        if r["auto"] == "green" and r["corrected"] and not r.get("strict_hit", True):
+        if r["auto"] == "green" and r["corrected"] and not r.get("hit", True):
             out["false_green"].append(r)
             out["symptoms"][r["symptom"]] += 1
-        if r["corrected"] and not r.get("strict_hit", True) and r.get("parts"):
+        if r["corrected"] and not r.get("hit", True) and r.get("parts"):
             vals = {k: r["parts"][k] for k in FACTORS if isinstance(r["parts"].get(k), (int, float))}
             if vals:
                 out["weak_factor"][min(vals, key=vals.get)] += 1
@@ -177,8 +173,7 @@ def _median(xs):
 
 def print_report(rows, summary, sessions):
     print(f"Sitzungen: {len(sessions)}  |  Bilder (dedupliziert): {summary['total']}")
-    print(f"Toleranz: {TOL_PX} px bei {REF_EDGE} px langer Kante, auf die Exportgroesse skaliert "
-          f"(Breite/Hoehe wie tools/eval.py; 'streng' zusaetzlich x/y)\n")
+    print(f"Toleranz: {EDGE_TOL_PX} px je Kante bei {REF_EDGE} px langer Kante, auf die Exportgroesse skaliert\n")
     print(f"{'Gruppe':8} {'Bilder':>6} {'korrigiert':>10} {'davon zu weit':>14} {'Korrekturrate':>14} {'Median-Konf':>12}")
     for g, v in summary["groups"].items():
         rate = f"{100 * v['corrected'] / v['n']:.0f} %" if v["n"] else "-"
@@ -198,7 +193,7 @@ def print_report(rows, summary, sessions):
         print("\nSchwaechster Konfidenz-Faktor bei den zu weit korrigierten Bildern:")
         for k, n in summary["weak_factor"].most_common():
             print(f"  {k:16} {n}x")
-    elif any(r["corrected"] and not r.get("strict_hit", True) for r in rows):
+    elif any(r["corrected"] and not r.get("hit", True) for r in rows):
         print("\n(Keine Konfidenz-Faktoren gespeichert: Sitzungen stammen aus einem aelteren Lauf.)")
     if summary["moves"]:
         print("\nGruppenwechsel durch den Nutzer (automatisch -> Endstand):")

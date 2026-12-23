@@ -11,7 +11,6 @@
 #   ./start_review_gui.sh                 # neue Analyse aller Rollen, dann Web-UI
 #   ./start_review_gui.sh --films 33 34   # nur diese Rollen (z. B. noch ungelabelte)
 #   ./start_review_gui.sh --resume        # letzte Ordner-Sitzung fortsetzen (keine Neuanalyse)
-#   ./start_review_gui.sh --tk            # altes Tk-GUI (veraltet, andere Pipeline)
 #   ./start_review_gui.sh -h
 #
 # Hinweise: review_data/reviews.json ist in git; "Fertig" ergaenzt/ueberschreibt Eintraege, mit
@@ -28,7 +27,6 @@ while (( $# )); do
     --films)   shift
                while (( $# )) && [[ "$1" != --* ]]; do FILMS+=("$1"); shift; done ;;
     --resume)  RESUME=1; shift ;;
-    --tk)      shift; exec ./start_review_gui_tk.sh "$@" ;;
     -h|--help) sed -n '2,/^set -euo/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; exit 0 ;;
     *)         echo "Unbekannte Option: $1 (siehe -h)" >&2; exit 2 ;;
   esac

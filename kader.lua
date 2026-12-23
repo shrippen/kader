@@ -36,12 +36,6 @@ dt.preferences.register(MOD_LT, "t_yellow", "float",
     .. "- darunter wird NICHT gecroppt (rot)"),
   0.30, 0.0, 1.0, 0.01)
 
-local function classify_confidence(conf, t_green, t_yellow)
-  if conf >= t_green then return "green"
-  elseif conf >= t_yellow then return "yellow"
-  else return "red" end
-end
-
 local function get_script_dir()
   local info = debug.getinfo(1, "S")
   local src = info.source:match("@(.+)")
@@ -302,11 +296,6 @@ local batch_state = {
   images = nil,
   n_images = nil,     -- echte Bildzahl (Python meldet Fortschritt in
                       -- Einheiten: RAW-Export + Pass A + Pass B je Bild)
-  t_green = 0.5, t_yellow = 0.3,  -- bei Spawn aus den Preferences erfasst,
-                                  -- damit ein spaeteres Aendern der
-                                  -- Preferences den laufenden Batch nicht
-                                  -- inkonsistent macht (Python nutzt zum
-                                  -- Queue-Schreiben dieselben Werte)
   t_start = 0,        -- os.time() beim Spawn
   last_est = -1,      -- letzte angezeigte Schätzung (Sekunden), Dedupe
   toast_sec = 0,      -- letzte Sekunde, fuer die ein Toast kam
@@ -384,11 +373,9 @@ local function check_batch()
     if type(data) == "table" and data.results then
       for _, r in ipairs(data.results) do
         if r and r.x ~= nil and r.width ~= nil then
-          local band = classify_confidence(r.confidence or 0, st.t_green,
-            st.t_yellow)
           for _, img in ipairs(st.images or {}) do
             if img.filename == r.filename then
-              set_color_label(img, band)
+              set_color_label(img, r.band)   -- Farbe entscheidet Python (crop_rating.py)
               break
             end
           end
@@ -502,12 +489,12 @@ end
 -- alltaeglich genutzter Mechanismus, um Bearbeitungen auf bereits
 -- editierte Bilder anzuwenden).
 --
--- crop-Parameterformat (src/iop/crop.c, modversion 3), per SQL an einem
--- echten crop-History-Eintrag verifiziert:
+-- crop-Parameterformat (src/iop/crop.c, modversion 1, wie in darktable_xmp.py):
 --   typedef struct { float cx, cy, cw, ch; int ratio_n, ratio_d; }
--- cx/cy/cw/ch sind Kantenfraktionen 0..1 (links/oben/rechts/unten,
--- gleiches Koordinatensystem wie unsere left/top/right/bottom-Werte -
--- keine Invertierung noetig).
+-- darktable schreibt Version 1 bis 5.0, 2 in 5.2, 3 ab 5.4 und rechnet aeltere um. Mit 3 verwirft
+-- 4.6 den Crop, 5.2 schneidet auf ein paar Pixel zu.
+-- cx/cy/cw/ch sind Kantenfraktionen 0..1 (links/oben/rechts/unten), wie unsere
+-- left/top/right/bottom-Werte.
 --
 -- ratio_n/ratio_d waehlen die Seitenverhaeltnis-Sperre der Aspekt-
 -- Dropdown im Modul - relevant, weil ein gesperrtes Verhaeltnis unseren
@@ -522,7 +509,7 @@ end
 -- Original-Seitenverhaeltnis gezwungen wird.
 local CROP_RATIO_N = 0
 local CROP_RATIO_D = 0
-local CROP_MODVERSION = 3
+local CROP_MODVERSION = 1
 local CROP_BLENDOP_VERSION = 14
 -- blendop_params eines echten, per obigem SQL-Check beobachteten
 -- crop-Eintrags dieser darktable-Version - das ist ein Default-Blendmode
@@ -793,8 +780,6 @@ local function detect_and_queue()
   batch_state.json_file = json_file
   batch_state.prog_file = prog_file
   batch_state.images = images
-  batch_state.t_green = t_green
-  batch_state.t_yellow = t_yellow
   batch_state.t_start = os.time()
   batch_state.last_est = -1
   batch_state.toast_sec = 0

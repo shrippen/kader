@@ -18,168 +18,37 @@ sich auf den (bereits gedrehten) Export-Rahmen. Das ist exakt das
 Koordinatensystem von darktables Crop-Modul (siehe companion-ui-plan.md, Abschnitt 12).
 """
 import copy
-import hashlib
 import json
-import math
 import os
 import shutil
 import threading
 import time
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime
 
-from . import targets
+import crop_rating
+from crop_rating import GROUPS
+
+from . import applied, known_rolls, messages, patches, skew, targets, view
+from .crops import crop_from_pixels
+from .files import atomic_write_json, content_hash, fingerprint, now_iso, read_json
+from .messages import SessionError
+from .straight import crop_from_straight, crop_to_straight, fit_box
 
 DEFAULT_ROOT = os.environ.get("KADER_CACHE") or os.path.join(
     os.path.expanduser("~"), ".cache", "kader")
 CACHE_DAYS = 14
 
+STATE_VERSION = 2          # Aufbau von state.json; aeltere Sitzungen passt upgrade.py an
 PHASES = ("analyzing", "reviewing", "locked", "applied", "apply_failed")
 EDITABLE = ("analyzing", "reviewing")
 REOPENABLE = ("locked", "applied", "apply_failed")
-GROUPS = ("green", "yellow", "red")
 
 DEFAULT_SETTINGS = {
     "format": "35mm",          # Fallback-Format der Erkennung
-    "t_green": 0.5,            # ab hier gruen
-    "t_yellow": 0.3,           # ab hier gelb, darunter rot
+    "t_green": crop_rating.T_GREEN,      # ab hier gruen
+    "t_yellow": crop_rating.T_YELLOW,    # ab hier gelb, darunter rot
 }
-
-
-REF_TOL_PX = 60          # wie tools/eval.py
-REF_TOL_EDGE = 2000      # ... bei dieser langen Bildkante; auf andere Groessen proportional skaliert
-
-
-class SessionError(Exception):
-    """Fachlicher Fehler mit HTTP-Status (409 gesperrt, 400 ungueltig, 404)."""
-
-    def __init__(self, message, status=400, **extra):
-        super().__init__(message)
-        self.status = status
-        self.extra = extra
-
-
-# ── Dateihilfen ──────────────────────────────────────────────────────────────
-
-def now_iso():
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
-
-
-def atomic_write_json(path, obj):
-    """Schreibt JSON atomar (temporaere Datei + Umbenennen), damit ein Leser
-    (Lua, Neustart) nie eine halbe Datei sieht."""
-    tmp = f"{path}.tmp.{os.getpid()}.{threading.get_ident()}"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(obj, f, ensure_ascii=False, indent=1)
-        f.flush()
-        os.fsync(f.fileno())
-    os.replace(tmp, path)
-
-
-def read_json(path, default=None):
-    try:
-        with open(path, encoding="utf-8") as f:
-            return json.load(f)
-    except (OSError, ValueError):
-        return default
-
-
-def content_hash(obj):
-    """SHA-256 ueber die kanonische JSON-Darstellung (fuer plan.json)."""
-    raw = json.dumps(obj, sort_keys=True, ensure_ascii=False,
-                     separators=(",", ":")).encode("utf-8")
-    return hashlib.sha256(raw).hexdigest()
-
-
-def fingerprint(path):
-    """Grobe Identitaet einer Bilddatei: Groesse + mtime (ein SHA ueber Raws
-    waere unnoetig langsam)."""
-    try:
-        st = os.stat(path)
-    except OSError:
-        return None
-    return {"size": st.st_size, "mtime": round(st.st_mtime, 3)}
-
-
-def clamp_crop(crop):
-    """Prueft/normalisiert ``[l, t, r, b]``; wirft SessionError bei Unsinn."""
-    try:
-        l, t, r, b = (float(v) for v in crop)
-    except (TypeError, ValueError):
-        raise SessionError("crop muss vier Zahlen [l,t,r,b] enthalten")
-    l, r = max(0.0, min(1.0, l)), max(0.0, min(1.0, r))
-    t, b = max(0.0, min(1.0, t)), max(0.0, min(1.0, b))
-    if r - l < 0.02 or b - t < 0.02:
-        raise SessionError("crop ist zu klein oder verdreht")
-    return [round(l, 5), round(t, 5), round(r, 5), round(b, 5)]
-
-
-def crop_from_pixels(x, y, w, h, img_w, img_h):
-    return clamp_crop([x / img_w, y / img_h, (x + w) / img_w, (y + h) / img_h])
-
-
-def crop_to_pixels(crop, img_w, img_h):
-    l, t, r, b = crop
-    x, y = int(round(l * img_w)), int(round(t * img_h))
-    return {"x": x, "y": y, "width": int(round(r * img_w)) - x,
-            "height": int(round(b * img_h)) - y}
-
-
-MAX_STRAIGHTEN_DEG = 10.0
-AUTO_STRAIGHTEN_MIN_DEG = 0.3      # ab diesem gemessenen Tilt wird standardmaessig geradegestellt
-AUTO_STRAIGHTEN_MIN_CONF = 0.4
-
-
-def straight_size(size, deg):
-    """Groesse der geradegestellten Flaeche = Bounding-Box des gedrehten Bildes.
-    Entspricht der Ausgabe von darktables Modul "Drehen und Perspektive" (ashift) ohne
-    Zuschnitt (Rotation 5 Grad auf 1333x2000 ergibt dort 1502x2108)."""
-    w, h = size
-    t = math.radians(abs(deg))
-    return (w * math.cos(t) + h * math.sin(t), h * math.cos(t) + w * math.sin(t))
-
-
-def _rot(dx, dy, deg_cw):
-    t = math.radians(deg_cw)
-    return dx * math.cos(t) - dy * math.sin(t), dx * math.sin(t) + dy * math.cos(t)
-
-
-def crop_to_straight(crop, size, deg):
-    """Crop [l,t,r,b] im Original -> im geradegestellten Bild (Mitte mitdrehen, Groesse behalten).
-
-    ``deg`` = gemessene Schraeglage (+ = Bildinhalt im Uhrzeigersinn verdreht); die
-    Korrektur dreht den Inhalt um ``deg`` gegen den Uhrzeigersinn."""
-    w, h = size
-    W, H = straight_size(size, deg)
-    l, t, r, b = crop
-    dx, dy = _rot((l + r) / 2 * w - w / 2, (t + b) / 2 * h - h / 2, -deg)
-    cw, ch = (r - l) * w, (b - t) * h
-    return _fit_box(W / 2 + dx, H / 2 + dy, cw, ch, W, H)
-
-
-def crop_from_straight(crop, size, deg):
-    """Umkehrung von :func:`crop_to_straight`."""
-    w, h = size
-    W, H = straight_size(size, deg)
-    l, t, r, b = crop
-    dx, dy = _rot((l + r) / 2 * W - W / 2, (t + b) / 2 * H - H / 2, deg)
-    cw, ch = (r - l) * W, (b - t) * H
-    return _fit_box(w / 2 + dx, h / 2 + dy, cw, ch, w, h)
-
-
-def point_to_straight(pt, size, deg):
-    """Punkt [x, y] (normiert im Original) -> normiert im geradegestellten Bild."""
-    w, h = size
-    W, H = straight_size(size, deg)
-    dx, dy = _rot(pt[0] * w - w / 2, pt[1] * h - h / 2, -deg)
-    return [round((W / 2 + dx) / W, 5), round((H / 2 + dy) / H, 5)]
-
-
-def _fit_box(cx, cy, cw, ch, W, H):
-    cw, ch = min(cw, W), min(ch, H)
-    x0 = min(max(cx - cw / 2, 0.0), W - cw)
-    y0 = min(max(cy - ch / 2, 0.0), H - ch)
-    return [round(x0 / W, 5), round(y0 / H, 5), round((x0 + cw) / W, 5), round((y0 + ch) / H, 5)]
 
 
 def new_session_id():
@@ -216,7 +85,7 @@ class Session:
         self.lock = threading.RLock()
         self.state = read_json(self.path("state.json"))
         if self.state is None:
-            raise SessionError(f"keine Sitzung in {directory}", 404)
+            raise SessionError("err_no_session", directory, status=404)
         self.history = []          # Undo-Stapel (nur im Speicher)
         self._listeners = []
         self._result_mtime = None
@@ -243,11 +112,10 @@ class Session:
             iid = str(item.get("id", i + 1))
             images[iid] = _image_entry(item, iid)
         state = {
-            "v": 1, "session": sid, "mode": mode, "phase": "analyzing",
+            "v": STATE_VERSION, "session": sid, "mode": mode, "phase": "analyzing",
             "target": target, "converter": job.get("converter"), "out": job.get("out"),
             "revision": 1, "created": now_iso(), "settings": settings,
-            "source": {k: job[k] for k in ("folder", "results", "reviews")
-                       if k in job},
+            "source": {k: job[k] for k in ("folder", "results", "reviews") if k in job},
             "images": images, "film_aspects": {},
         }
         atomic_write_json(os.path.join(directory, "job.json"), job)
@@ -309,7 +177,7 @@ class Session:
         for k, img in self.state["images"].items():
             if k == key:
                 return img
-        raise SessionError(f"Bild {iid} unbekannt", 404)
+        raise SessionError("err_unknown_image", str(iid), status=404)
 
     def export_path(self, img):
         exp = img.get("export")
@@ -326,11 +194,7 @@ class Session:
             deg = float(st.get("deg") or 0.0)
             return deg if abs(deg) >= 0.01 else None
         # Standard: gemessenen Tilt anwenden, wenn er merklich und verlaesslich ist
-        sk = (img.get("detected") or {}).get("skew") or {}
-        if sk.get("deg") is not None and abs(sk["deg"]) >= AUTO_STRAIGHTEN_MIN_DEG \
-                and (sk.get("conf") or 0.0) >= AUTO_STRAIGHTEN_MIN_CONF:
-            return float(sk["deg"])
-        return None
+        return skew.auto_deg((img.get("detected") or {}).get("skew"))
 
     def effective_crop(self, img):
         """Aktueller Crop im aktuellen Bezugsrahmen (Original oder geradegestellt).
@@ -358,10 +222,8 @@ class Session:
         deg, size = self.straight_deg(img), img.get("export_size")
         if deg and size:
             # korrigierte Erkennung (Pipeline-Schritt 3), sofern fuer diesen Winkel gerechnet
-            st = (det.get("skew") or {}).get("straight")
-            if st and abs(st["deg"] - deg) < 0.15:
-                return st["crop"]
-            return crop_to_straight(det["crop"], size, deg)
+            return skew.corrected_crop(det.get("skew"), deg) \
+                or crop_to_straight(det["crop"], size, deg)
         return det["crop"]
 
     def orig_crop(self, img):
@@ -379,12 +241,7 @@ class Session:
         if not det:
             return "red"
         s = self.state["settings"]
-        conf = det.get("confidence", 0.0)
-        if conf >= s["t_green"]:
-            return "green"
-        if conf >= s["t_yellow"]:
-            return "yellow"
-        return "red"
+        return crop_rating.group_of(det.get("confidence", 0.0), s["t_green"], s["t_yellow"])
 
     def will_apply(self, img):
         """Wird der Crop geschrieben? (skip / ungeprueftes Rot / vom Ziel nicht unterstuetzt: nein)"""
@@ -399,144 +256,20 @@ class Session:
             return False
         return True
 
-    def public_image(self, img):
-        det = img.get("detected") or {}
-        target_ok, target_reason = (True, None) if self.mode != targets.MODE_STANDALONE \
-            else self.target.compatible(img)
-        return {
-            "target_ok": target_ok, "target_reason": target_reason,
-            "id": img["id"], "filename": img["filename"], "film": img["film"],
-            "status": img.get("status"), "error": img.get("error"),
-            "group": self.group_of(img),
-            "auto_group": self._auto_group(img),
-            "confidence": det.get("confidence"),
-            "method": det.get("method"), "reasons": det.get("reasons", []),
-            "conf_parts": det.get("conf_parts"),
-            "skew": det.get("skew"),
-            "detected_crop": self.detected_crop(img),
-            "straighten": self.straight_deg(img),
-            "view_size": self._view_size(img),
-            "skew_lines": self._skew_lines(img),
-            "manual_crop": (img.get("manual") or {}).get("crop"),
-            "crop": self.effective_crop(img),
-            "decision": img.get("decision"),
-            "proposal": self._public_proposal(img, self.straight_deg(img)),
-            "ref": self.ref_deviation(img),
-            "apply": self.will_apply(img),
-            "export_size": img.get("export_size"),
-            "has_export": bool(self.export_path(img)
-                               and os.path.exists(self.export_path(img))),
-        }
-
-    def _skew_lines(self, img):
-        """Gemessene Rahmenkanten im aktuellen Bezugsrahmen (nach dem Geradestellen also gedreht)."""
-        lines = ((img.get("detected") or {}).get("skew") or {}).get("lines")
-        if not lines:
-            return None
-        deg, size = self.straight_deg(img), img.get("export_size")
-        if deg and size:
-            return {k: [point_to_straight(p, size, deg) for p in v] for k, v in lines.items()}
-        return lines
-
-    def _view_size(self, img):
-        size, deg = img.get("export_size"), self.straight_deg(img)
-        if size and deg:
-            return [round(v, 1) for v in straight_size(size, deg)]
-        return size
-
-    @staticmethod
-    def _public_proposal(img, deg=None):
-        p = img.get("proposal")
-        if not p:
-            return None
-        if p.get("error"):
-            return {"error": p["error"]}
-        crop = p["crop"]
-        if deg and img.get("export_size"):
-            crop = crop_to_straight(crop, img["export_size"], deg)
-        return {"crop": crop, "confidence": p.get("confidence"),
-                "method": p.get("method"), "reasons": p.get("reasons", [])}
-
-    def ref_deviation(self, img):
-        """Abweichung der automatischen Erkennung von der Referenz (manueller/bestaetigter Crop).
-
-        Liefert None ohne beides. Pixel beziehen sich auf das analysierte Bild; ``hit`` wie in
-        tools/eval.py (|dW|,|dH| < Toleranz), ``strict`` zusaetzlich |dX|,|dY|."""
-        det, man, size = img.get("detected"), img.get("manual"), img.get("export_size")
-        if not (det and man and size):
-            return None
-        d = crop_to_pixels(det["crop"], *size)
-        m = crop_to_pixels(self.orig_crop(img), *size)
-        tol = REF_TOL_PX * max(size) / float(REF_TOL_EDGE)
-        dev = {"dx": d["x"] - m["x"], "dy": d["y"] - m["y"],
-               "dw": d["width"] - m["width"], "dh": d["height"] - m["height"], "tol": round(tol, 1)}
-        dev["hit"] = abs(dev["dw"]) < tol and abs(dev["dh"]) < tol
-        dev["strict"] = dev["hit"] and abs(dev["dx"]) < tol and abs(dev["dy"]) < tol
-        dev["score"] = round(max(abs(dev[k]) for k in ("dx", "dy", "dw", "dh")) / tol, 2)
-        return dev
-
-    def _auto_group(self, img):
-        keep = img.get("group_override")
-        img["group_override"] = None
-        try:
-            return self.group_of(img)
-        finally:
-            img["group_override"] = keep
-
     def public_state(self):
         with self.lock:
-            imgs = [self.public_image(i) for i in self.state["images"].values()]
-            applied = read_json(self.path("applied.json"), {}) or {}
-            applied_target = applied.get("target")
-            return {
-                "session": self.state["session"], "mode": self.mode,
-                "target": self.target.describe(self), "converter": self.converter_name,
-                "target_options": targets.options_for(self) if self.mode == targets.MODE_STANDALONE else None,
-                "phase": self.phase, "revision": self.revision,
-                "settings": self.state["settings"],
-                "film_aspects": self.state.get("film_aspects", {}),
-                "images": imgs, "summary": self._summary(),
-                "can_undo": bool(self.history),
-                "applied_revision": applied.get("revision"),
-                # frueheres Ziel dieser Sitzung, falls seither gewechselt (dessen Dateien bleiben
-                # beim naechsten Anwenden unangetastet liegen, siehe i18n "target_switch_warn")
-                "applied_target": applied_target if applied_target and applied_target != self.target_name else None,
-            }
+            return view.state(self, applied.load(self.dir), self._count_changed())
 
-    def _summary(self):
-        n = {"total": 0, "apply": 0, "red": 0, "skipped": 0, "yellow": 0,
-             "green": 0, "pending": 0, "error": 0, "changed": 0}
-        applied = (read_json(self.path("applied.json"), {}) or {}).get("images", {})
-        ref = {"n": 0, "hits": 0, "by_group": {g: {"n": 0, "hits": 0} for g in GROUPS}}
-        for img in self.state["images"].values():
-            dev = self.ref_deviation(img)
-            if dev:
-                g0 = self._auto_group(img)
-                ref["n"] += 1
-                ref["hits"] += int(dev["hit"])
-                ref["by_group"][g0]["n"] += 1
-                ref["by_group"][g0]["hits"] += int(dev["hit"])
-            n["total"] += 1
-            g = self.group_of(img)
-            n[g] += 1
-            if img.get("status") == "pending":
-                n["pending"] += 1
-            if img.get("status") == "error":
-                n["error"] += 1
-            if img.get("decision") == "skip":
-                n["skipped"] += 1
-            if self.will_apply(img):
-                n["apply"] += 1
-            if self._entry_changed(img, applied.get(str(img["id"]))):
-                n["changed"] += 1
-        n["ref"] = ref
-        return n
+    def _count_changed(self):
+        """Zahl der Bilder, deren Stand vom zuletzt angewendeten abweicht."""
+        written = applied.entries(self.dir, self.target_name)
+        return sum(self._entry_changed(img, written.get(str(img["id"]))) for img in self.state["images"].values())
 
     # -- Mutationen (nur in editierbaren Phasen) -----------------------------
 
     def _require_editable(self):
         if self.phase not in EDITABLE:
-            raise SessionError("Sitzung ist gesperrt", 409, phase=self.phase)
+            raise SessionError("err_locked_state", status=409, phase=self.phase)
 
     def add_images(self, items):
         """Neue Bilder zu einer bestehenden eigenstaendigen Sitzung hinzufuegen (Ordner beim
@@ -547,7 +280,7 @@ class Session:
         Rueckgabe: Zahl der neu hinzugefuegten Bilder."""
         with self.lock:
             if self.mode != targets.MODE_STANDALONE:
-                raise SessionError("nur in eigenstaendigen Sitzungen moeglich")
+                raise SessionError("err_standalone_only")
             existing = {img["path"] for img in self.state["images"].values()}
             next_id = 1 + max((i["id"] for i in self.state["images"].values()
                                if isinstance(i["id"], int)), default=0)
@@ -571,9 +304,9 @@ class Session:
         with self.lock:
             self._require_editable()
             if self.mode != targets.MODE_STANDALONE:
-                raise SessionError("Ziel kann in diesem Modus nicht geaendert werden")
+                raise SessionError("err_target_fixed")
             if name not in targets.standalone_names():
-                raise SessionError(f"unbekanntes Ziel: {name}")
+                raise SessionError("err_unknown_target", str(name))
             self.state["target"] = name
             self.save()
 
@@ -582,7 +315,7 @@ class Session:
         with self.lock:
             self._require_editable()
             if not ids:
-                raise SessionError("keine Bilder angegeben")
+                raise SessionError("err_no_images")
             imgs = [self.image(iid) for iid in ids]      # erst alle pruefen, dann aendern
             for img in imgs:
                 img["status"], img["error"] = "pending", None
@@ -603,67 +336,16 @@ class Session:
             self.save()
 
     def patch_images(self, ids, patch, log=True):
-        """Aendert Crop / Gruppe / Entscheidung fuer mehrere Bilder als EIN Undo-Schritt.
-
-        patch: {"crop": [l,t,r,b] | None (= Korrektur zuruecknehmen),
-                "group": "green|yellow|red" | None (= automatisch),
-                "decision": "accept|skip" | None,
-                "straighten": {"deg": float} | None (= Schraeglage nicht korrigieren)}
-        Nur vorhandene Schluessel werden angewendet. Ein Crop im Patch bezieht sich auf den
-        Rahmen nach dem Patch (bei "straighten" also auf das geradegestellte Bild)."""
+        """Aendert Crop, Gruppe, Entscheidung oder Winkel (siehe patches.py) fuer mehrere Bilder als EIN Undo-Schritt."""
         with self.lock:
             self._require_editable()
             if not ids:
-                raise SessionError("keine Bilder angegeben")
-            if "crop" in patch and patch["crop"] is not None:
-                patch = dict(patch, crop=clamp_crop(patch["crop"]))
-            if patch.get("group") not in (None, *GROUPS):
-                raise SessionError("ungueltige Gruppe")
-            if patch.get("decision") not in (None, "accept", "skip"):
-                raise SessionError("ungueltige Entscheidung")
-            if patch.get("straighten") is not None:
-                if patch["straighten"].get("deg") != "auto":     # "auto" = je Bild der gemessene Wert
-                    try:
-                        deg = float(patch["straighten"].get("deg"))
-                    except (TypeError, ValueError):
-                        raise SessionError("straighten.deg muss eine Zahl sein")
-                    if abs(deg) > MAX_STRAIGHTEN_DEG:
-                        raise SessionError(f"Winkel ausserhalb +/-{MAX_STRAIGHTEN_DEG:g} Grad")
-                    patch = dict(patch, straighten={"deg": round(deg, 2)})
+                raise SessionError("err_no_images")
+            patch = patches.check(patch)
             op = {"ids": {}, "t": time.time()}
             for iid in ids:
                 img = self.image(iid)
-                before, events = {}, []
-                if "straighten" in patch:
-                    want = patch["straighten"]
-                    if want and want.get("deg") == "auto":
-                        sk = ((img.get("detected") or {}).get("skew") or {})
-                        want = {"deg": sk["deg"]} if sk.get("deg") is not None else None
-                        if want is None:
-                            op["ids"][str(img["id"])] = before     # nichts zu tun fuer dieses Bild
-                            continue
-                    before["straighten"] = copy.deepcopy(img.get("straighten"))
-                    old_deg = self.straight_deg(img)
-                    new_deg = want.get("deg") if want else None
-                    new_deg = new_deg if new_deg and abs(new_deg) >= 0.01 else None
-                    events.append(("straighten", old_deg, new_deg))
-                    img["straighten"] = want if want else False
-                if "crop" in patch:
-                    if "manual" not in before:
-                        before["manual"] = copy.deepcopy(img.get("manual"))
-                    new = ({"crop": patch["crop"], "deg": self.straight_deg(img), "at": now_iso()}
-                           if patch["crop"] is not None else None)
-                    events.append(("crop", (before["manual"] or {}).get("crop"),
-                                   patch["crop"]))
-                    img["manual"] = new
-                if "group" in patch:
-                    before["group_override"] = img.get("group_override")
-                    events.append(("group", self.group_of(img), patch["group"]))
-                    img["group_override"] = patch["group"]
-                if "decision" in patch:
-                    before["decision"] = img.get("decision")
-                    events.append(("decision", img.get("decision"), patch["decision"]))
-                    img["decision"] = patch["decision"]
+                before, events = patches.change(self, img, patch)
                 op["ids"][str(img["id"])] = before
                 if log:
                     for kind, old, new in events:
@@ -686,7 +368,7 @@ class Session:
             size = ref.get("export_size")
             crop = self.effective_crop(ref)
             if not size or not crop:
-                raise SessionError("Referenzbild hat keinen Crop")
+                raise SessionError("err_ref_no_crop")
             W0, H0 = size
             rw, rh = (crop[2] - crop[0]) * W0, (crop[3] - crop[1]) * H0
             long_px, short_px = max(rw, rh), min(rw, rh)
@@ -701,7 +383,7 @@ class Session:
                 cw, ch = (cur[2] - cur[0]) * W, (cur[3] - cur[1]) * H
                 landscape = cw >= ch
                 w, h = (long_px, short_px) if landscape else (short_px, long_px)
-                new = _fit_box((cur[0] + cur[2]) / 2 * W, (cur[1] + cur[3]) / 2 * H, w, h, W, H)
+                new = fit_box((cur[0] + cur[2]) / 2 * W, (cur[1] + cur[3]) / 2 * H, w, h, W, H)
                 op["ids"][str(img["id"])] = {"manual": copy.deepcopy(img.get("manual"))}
                 img["manual"] = {"crop": new, "deg": self.straight_deg(img), "at": now_iso(), "derived": "roll"}
                 n += 1
@@ -751,13 +433,13 @@ class Session:
                 img = self.image(iid)
                 if r.get("error"):
                     img["status"] = "error"
-                    img["error"] = str(r["error"])
+                    img["error"] = r["error"]
                     continue
                 w, h = r["_img_w"], r["_img_h"]
                 img["export_size"] = [w, h]
                 if r.get("x") is None or not r.get("width"):
                     img["status"] = "error"
-                    img["error"] = "kein Rahmen erkannt"
+                    img["error"] = messages.msg("err_no_frame")
                     continue
                 img["detected"] = {
                     "crop": crop_from_pixels(r["x"], r["y"], r["width"],
@@ -790,7 +472,7 @@ class Session:
             for iid, r in results.items():
                 img = self.image(iid)
                 if r.get("error") or r.get("x") is None or not r.get("width"):
-                    img["proposal"] = {"error": str(r.get("error") or "kein Rahmen erkannt")}
+                    img["proposal"] = {"error": r.get("error") or messages.msg("err_no_frame")}
                     continue
                 w, h = r["_img_w"], r["_img_h"]
                 img["proposal"] = {
@@ -845,27 +527,20 @@ class Session:
                 for img in self.state["images"].values():
                     if img.get("status") == "pending":
                         img["status"] = "error"
-                        img["error"] = img.get("error") or "nicht analysiert"
+                        img["error"] = img.get("error") or messages.msg("err_not_analyzed")
                 self.state["phase"] = "reviewing"
                 self.save()
 
     # -- Fertig / Plan / Rueckkehr -------------------------------------------
 
-    @staticmethod
-    def _entry_key(entry):
-        return (entry.get("apply"), tuple(entry.get("crop") or ()), entry.get("label"),
-                entry.get("angle") or 0.0)
-
-    def _entry_changed(self, img, applied_entry):
-        """Weicht der aktuelle Stand vom zuletzt angewendeten ab?"""
+    def _entry_changed(self, img, written):
+        """Weicht der aktuelle Stand von dem ab, was das Ziel zuletzt geschrieben hat?"""
         cur = {"apply": self.will_apply(img), "crop": self.effective_crop(img),
                "label": self.group_of(img), "angle": self.straight_deg(img)}
-        if applied_entry is None:
-            return True                # nie angewendet (auch das Label zaehlt)
-        return self._entry_key(cur) != self._entry_key(applied_entry)
+        return not applied.same(cur, written)
 
     def build_plan(self):
-        applied = (read_json(self.path("applied.json"), {}) or {}).get("images", {})
+        written = applied.entries(self.dir, self.target_name)
         entries, warnings = [], []
         for img in self.state["images"].values():
             fp_now = fingerprint(img["path"])
@@ -883,10 +558,10 @@ class Session:
                 entry["skip_reason"] = "changed"
                 warnings.append({"id": img["id"], "filename": img["filename"],
                                  "reason": "changed"})
-            prev = applied.get(str(img["id"])) or {}
+            prev = written.get(str(img["id"])) or {}
             entry["was_applied"] = bool(prev.get("apply"))   # das Ziel nimmt den Crop dann zurueck
             entry["was_angle"] = prev.get("angle")           # ... und ggf. die Drehung
-            entry["changed"] = self._entry_changed(img, applied.get(str(img["id"])))
+            entry["changed"] = self._entry_changed(img, prev)
             if stale:
                 entry["changed"] = False
             entries.append(entry)
@@ -897,7 +572,7 @@ class Session:
         (targets/) wendet den Plan sofort an; darktable wartet auf "Plan anwenden"."""
         with self.lock:
             if self.phase != "reviewing":
-                raise SessionError("Fertig ist nur in der Pruefung moeglich", 409,
+                raise SessionError("err_finish_phase", status=409,
                                    phase=self.phase)
             entries, warnings = self.build_plan()
             plan = {
@@ -910,7 +585,8 @@ class Session:
             self.state["phase"] = "locked"
             self.history.clear()
             self.save()
-            summary = self._summary()
+            known_rolls.remember(self)
+            summary = view.summary(self, self._count_changed())
             target = self.target
             if not target.external:
                 self._apply_local(target, plan)
@@ -921,7 +597,7 @@ class Session:
         """Zurueck zur Pruefung: entsperrt, Revision + 1 (aus locked/applied/apply_failed)."""
         with self.lock:
             if self.phase not in REOPENABLE:
-                raise SessionError("nichts zum Wiederoeffnen", 409, phase=self.phase)
+                raise SessionError("err_nothing_reopen", status=409, phase=self.phase)
             old = self.revision
             for name in ("plan.json", "result.json"):
                 p = self.path(name)
@@ -952,17 +628,7 @@ class Session:
             imgs = res.get("images") or {}
             if status != "failed":
                 plan = read_json(self.path("plan.json"), {}) or {}
-                applied = read_json(self.path("applied.json"),
-                                    {"images": {}}) or {"images": {}}
-                by_id = {str(e["id"]): e for e in plan.get("images", [])}
-                for iid, r in imgs.items():
-                    e = by_id.get(str(iid))
-                    if e and r.get("status") in ("ok", "skipped"):
-                        applied["images"][str(iid)] = {
-                            "apply": e["apply"], "crop": e["crop"],
-                            "label": e["label"], "angle": e.get("angle")}
-                applied["revision"] = self.revision
-                atomic_write_json(self.path("applied.json"), applied)
+                applied.remember(self.dir, self.target_name, self.revision, plan.get("images", []), imgs)
             self.state["phase"] = "apply_failed" if status == "failed" else "applied"
             self.save()
 
@@ -993,23 +659,15 @@ class Session:
             report = target.apply(self, plan)
         except Exception as e:     # noqa: BLE001 - Fehler sichtbar machen, Sitzung bleibt bedienbar
             atomic_write_json(self.path("result.json"), {
-                "revision": self.revision, "status": "failed", "message": str(e), "images": {}})
+                "revision": self.revision, "status": "failed", "message": messages.of(e), "images": {}})
             self.state["phase"] = "apply_failed"
             self.save()
             return
-        applied = read_json(self.path("applied.json"), {"images": {}}) or {"images": {}}
-        applied.setdefault("images", {})
-        for e in plan["images"]:
-            r = (report or {}).get(str(e["id"]), {"status": "ok"})
-            if r.get("status") in ("ok", "skipped"):
-                applied["images"][str(e["id"])] = {
-                    "apply": e["apply"], "crop": e["crop"], "label": e["label"],
-                    "angle": e.get("angle")}
-        applied["revision"] = self.revision
-        applied["target"] = target.name
-        atomic_write_json(self.path("applied.json"), applied)
-        result = {"revision": self.revision, "status": "ok", "target": target.name, "images": report or {}}
-        message = target.summary_message(self, report or {})
+        report = report or {}
+        done = {str(e["id"]): report.get(str(e["id"]), {"status": "ok"}) for e in plan["images"]}
+        applied.remember(self.dir, target.name, self.revision, plan["images"], done)
+        result = {"revision": self.revision, "status": "ok", "target": target.name, "images": report}
+        message = target.summary_message(self, report)
         if message:
             result["message"] = message
         atomic_write_json(self.path("result.json"), result)

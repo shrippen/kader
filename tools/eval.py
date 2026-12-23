@@ -37,11 +37,14 @@ FEEDBACK_GT = os.path.join(PROJECT_DIR, "review_data", "feedback_gt.json")   # t
 SPLITS = os.path.join(PROJECT_DIR, "tools", "splits.json")
 BASELINE = os.path.join(PROJECT_DIR, "tools", "eval_baseline.json")
 
-# Ein automatischer Crop gilt als Treffer, wenn jede seiner vier Kanten weniger als EDGE_TOL_PX von der manuellen
-# Referenz entfernt liegt (bei 2000 px langer Kante, gut 1 %). Bis November 2026 zaehlte nur die Groesse (Breite UND
-# Hoehe naeher als TOL_PX): ein Crop richtiger Groesse an falscher Stelle galt als Treffer, auf den 209 Handcrops bei
-# 89 der 198 "Treffer" (Film 31: 12 von 12 getroffen, im Median 133 px daneben).
-EDGE_TOL_PX = 25
+sys.path.insert(0, PROJECT_DIR)
+
+import crop_rating                        # noqa: E402
+from crop_rating import EDGE_TOL_PX       # noqa: E402
+
+FRAME_BGR = {"green": (0, 200, 0), "yellow": (0, 200, 255), "red": (0, 0, 220)}      # Rahmen im Kontaktbogen
+
+# Altes Kriterium bis November 2026 (nur Breite und Hoehe), zum Vergleich mit aelteren Laeufen.
 TOL_PX = 60
 
 IMG_EXT = (".jpg", ".jpeg", ".tif", ".tiff", ".png")
@@ -119,17 +122,18 @@ def collect_deltas(results, reviews):
             continue
         dx, dy = r["x"] - mc["x"], r["y"] - mc["y"]
         dw, dh = r["width"] - mc["width"], r["height"] - mc["height"]
+        deltas = crop_rating.edge_deltas(r, mc)
         rows.append({
             "key": key, "film": film, "missing": False,
             "dx": dx, "dy": dy, "dw": dw, "dh": dh,
-            "edge_err": max(abs(dx), abs(dy), abs(dx + dw), abs(dy + dh)),   # groesster Fehler der vier Kanten
+            "edge_err": crop_rating.worst_edge(deltas), "hit": crop_rating.is_hit(deltas),
             "conf": r["confidence"],
         })
     return rows
 
 
 def is_hit(row):
-    return not row["missing"] and row["edge_err"] < EDGE_TOL_PX
+    return not row["missing"] and row["hit"]
 
 
 def is_size_hit(row):
@@ -183,8 +187,7 @@ def print_three_way(rows, t_green, t_yellow):
     cells = {("green", 1): 0, ("green", 0): 0, ("yellow", 1): 0,
              ("yellow", 0): 0, ("red", 1): 0, ("red", 0): 0}
     for r in ok:
-        band = ("green" if r["conf"] >= t_green
-                else "yellow" if r["conf"] >= t_yellow else "red")
+        band = crop_rating.group_of(r["conf"], t_green, t_yellow)
         cells[(band, int(is_hit(r)))] += 1
     print(f"\n=== 3-Wege  (gruen>={t_green:.2f}, gelb>={t_yellow:.2f}) ===")
     print(f"  {'Band':<8} {'Treffer':>8} {'Miss':>6}")
@@ -287,7 +290,7 @@ def holdout_contact_sheet(out_path):
             x, y = int(r["x"] * s), int(r["y"] * s)
             x2 = int((r["x"] + r["width"]) * s)
             y2 = int((r["y"] + r["height"]) * s)
-            col = (0, 200, 0) if r["confidence"] >= 0.7 else (0, 165, 255)
+            col = FRAME_BGR[crop_rating.group_of(r["confidence"])]
             cv2.rectangle(small, (x, y), (x2, y2), col, 2)
             cv2.putText(small, f"{r['confidence']:.2f}", (4, 18),
                         cv2.FONT_HERSHEY_SIMPLEX, 0.6, col, 2)
@@ -428,9 +431,9 @@ def main():
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--films", help="Kommaliste, z.B. '27,30' (Default: alle "
                                     "mit Referenz-Crops)")
-    ap.add_argument("--t-green", type=float, default=0.5,
+    ap.add_argument("--t-green", type=float, default=crop_rating.T_GREEN,
                     help="Schwelle gruen (Default 0.5 = Produktion)")
-    ap.add_argument("--t-yellow", type=float, default=0.30,
+    ap.add_argument("--t-yellow", type=float, default=crop_rating.T_YELLOW,
                     help="Schwelle gelb (Default 0.3 = Produktion)")
     ap.add_argument("--target", type=float, default=0.98,
                     help="Ziel-Precision fuer gruen bei LOFO/Split (Default 0.98)")

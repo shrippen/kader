@@ -7,6 +7,14 @@ die genannten Schluessel ersetzt oder angehaengt; alles andere bleibt Byte fuer 
 import re
 
 _SECTION = re.compile(r"^\s*\[([^\]]+)\]\s*$")
+_TRANSFORM = "Common Properties for Transformations"
+# Regler, die das Bild verformen (RawTherapee 5.10); 0 = aus
+_GEOMETRY = {
+    "Distortion": ("Amount",),
+    "Perspective": ("Horizontal", "Vertical", "CameraPitch", "CameraRoll", "CameraYaw", "CameraShiftHorizontal",
+                    "CameraShiftVertical", "ProjectionPitch", "ProjectionRotate", "ProjectionYaw",
+                    "ProjectionShiftHorizontal", "ProjectionShiftVertical"),
+}
 
 
 def sidecar_path(image_path):
@@ -63,6 +71,30 @@ def set_values(text, section, values):
             out.append("")
         out += [f"[{section}]"] + rest
     return "\n".join(out) + "\n"
+
+
+def rotation(deg):
+    """Abschnitte fuer eine Drehung um ``deg``, bei der das Bild nicht vergroessert wird."""
+    return {"Rotation": {"Degree": deg}, _TRANSFORM: {"AutoFill": False}}
+
+
+def changes_frame(text):
+    """Dreht oder vergroessert RawTherapee das Bild mit diesem Profil? Vergroessert wird, wenn eine Korrektur Ecken
+    leer liesse und AutoFill an ist (ohne Zeile: an)."""
+    if _number(get_value(text, "Rotation", "Degree")):
+        return True
+    if get_value(text, _TRANSFORM, "AutoFill") == "false":
+        return False
+    lens = get_value(text, "LensProfile", "LcMode") not in (None, "none") \
+        and get_value(text, "LensProfile", "UseDistortion") != "false"
+    return lens or any(_number(get_value(text, section, key)) for section, keys in _GEOMETRY.items() for key in keys)
+
+
+def _number(value):
+    try:
+        return float(value or 0)
+    except ValueError:
+        return 0.0
 
 
 def _fmt(v):

@@ -2,6 +2,81 @@
 
 ## [Unreleased]
 
+### English
+
+#### New
+
+- The targets `xmp` (Lightroom, Camera Raw) and `rawtherapee` carry the straightening angle over. Until now only the
+  crop arrived, and a tilted frame stayed tilted. Checked with RawTherapee 5.10 and with darktable's Lightroom import;
+  not with Lightroom itself. An angle already set in a RawTherapee profile is replaced when Kader writes it. In a
+  session from an older version, press “Finish” again to add the angle: tilted pictures are then written again, and a
+  crop you changed in the other program since is lost; RAW files whose RawTherapee profile turns or corrects the
+  geometry of the picture are detected once more, and corrections you made to them in Kader are lost.
+- The start window, its dialogs and the terminal view (`--tui`) speak English on a system in another language than
+  German. `KADER_LANG=de` or `en` sets the language.
+- Zoom in the crop editor: the mouse wheel zooms about the pointer up to 8×, `+`, `−` and `0` (whole picture) or the
+  buttons above the picture work too. Move with the middle button, space and drag, or by dragging next to the crop.
+  Zoomed, the picture is loaded in full resolution (up to 10,000 px) and dragging the frame is correspondingly finer.
+- Kader remembers the frame size of 35 mm rolls you finish. If the last rolls of a camera agree, the size helps with
+  new rolls that show no usable perforation, above all short or underexposed ones. It is kept on your computer only,
+  without file or folder names; the README says where. The darktable plug-in's own detection does not use it.
+- Kader tells you about a newer version, in the web UI and in the start window, with a link. For this it asks
+  shrippen.github.io at most once a day and sends nothing about you. You can switch it off in both places.
+
+#### Fixed
+
+- The reference test of the web UI marks a crop as a hit only when all four edges lie within 25 px of your reference
+  (at a long side of 2000 px). Before, only the size counted, with 60 px of tolerance: a crop in the wrong place was a
+  hit too. The hit rate therefore drops, also for crops in the right place.
+- The start window offers to set up the darktable plug-in again. Since 0.4.0 the offer had not appeared.
+- Detecting straight from darktable measures the whole picture even when darktable already crops it. On Windows it
+  finds darktable outside the search path as well.
+- Finishing with one target, changing something, finishing with another and going back to the first one now updates
+  the files of the first target. Before, Kader called them unchanged and left the old crop in them.
+- In the English web UI, errors and the notes after “Finish” appear in English instead of German.
+- The darktable plug-in crops correctly in darktable up to 5.2 as well. It wrote a version of the crop settings only
+  darktable 5.4 and later understand: 4.6 left the crop out, 5.2 cut the picture down to a few pixels. If you use one
+  of these versions, install the plug-in again and start a new review for the pictures it has already cropped.
+
+### Deutsch
+
+#### Neu
+
+- Die Ziele `xmp` (Lightroom, Camera Raw) und `rawtherapee` übernehmen den Winkel zum Geradestellen. Bisher kam nur
+  der Crop an, ein schiefer Rahmen blieb schief. Geprüft mit RawTherapee 5.10 und mit darktables Lightroom-Import,
+  nicht mit Lightroom selbst. Ein Winkel, der schon im RawTherapee-Profil steht, wird beim Schreiben ersetzt. In einer
+  Sitzung aus einer älteren Version trägt ein erneutes „Fertig“ den Winkel nach: Schiefe Bilder werden dabei neu
+  geschrieben, und ein Crop, den du seither im anderen Programm geändert hast, geht verloren; RAWs, deren
+  RawTherapee-Profil das Bild dreht oder seine Geometrie korrigiert, werden noch einmal erkannt; deine Korrekturen an
+  ihnen in Kader gehen verloren.
+- Startfenster, Dialoge und Terminal-Anzeige (`--tui`) sind auf einem System mit anderer Sprache als Deutsch englisch.
+  `KADER_LANG=de` oder `en` legt die Sprache fest.
+- Zoom im Crop-Editor: Das Mausrad vergrößert um den Zeiger bis 8×, auch mit `+`, `−` und `0` (ganzes Bild) oder den
+  Knöpfen über dem Bild. Verschoben wird mit der mittleren Taste, Leertaste und Ziehen oder durch Ziehen neben dem
+  Crop. Gezoomt lädt das Bild in voller Auflösung (bis 10.000 px), und das Ziehen am Rahmen ist entsprechend feiner.
+- Kader merkt sich die Rahmengröße von Kleinbild-Rollen, die du mit „Fertig“ abschließt. Sind sich die letzten Rollen
+  einer Kamera einig, hilft die Größe bei neuen Rollen ohne brauchbare Perforation, vor allem bei kurzen oder
+  unterbelichteten. Sie bleibt auf deinem Rechner, ohne Datei- oder Ordnernamen; wo, steht im README. Die Erkennung
+  direkt aus dem darktable-Plugin nutzt sie nicht.
+- Kader weist auf eine neuere Version hin, in der Web-Oberfläche und im Startfenster, mit Link. Dafür fragt es
+  höchstens einmal am Tag bei shrippen.github.io nach und sendet nichts über dich. An beiden Stellen lässt es sich
+  ausschalten.
+
+#### Behoben
+
+- Der Referenz-Test der Web-Oberfläche nennt einen Crop nur noch Treffer, wenn alle vier Kanten höchstens 25 px von
+  deiner Referenz entfernt liegen (bei 2000 px langer Kante). Bisher zählte nur die Größe, mit 60 px Toleranz: auch
+  ein Crop an falscher Stelle war ein Treffer. Die Trefferquote sinkt deshalb, auch bei Crops an richtiger Stelle.
+- Das Startfenster bietet wieder an, das darktable-Plugin einzurichten. Seit 0.4.0 erschien das Angebot nicht mehr.
+- Die Erkennung direkt aus darktable misst das ganze Bild, auch wenn darktable es schon zuschneidet. Unter Windows
+  findet sie darktable auch außerhalb des Suchpfads.
+- Mit einem Ziel fertig, etwas geändert, mit einem anderen fertig und zurück zum ersten: Dessen Dateien werden jetzt
+  erneuert. Bisher nannte Kader sie unverändert und ließ den alten Crop darin stehen.
+- In der englischen Web-Oberfläche erscheinen Fehler und die Hinweise nach „Fertig“ auf Englisch statt auf Deutsch.
+- Das darktable-Plugin schneidet auch in darktable bis 5.2 richtig zu. Es schrieb die Zuschnitt-Einstellungen in einer
+  Fassung, die erst darktable ab 5.4 versteht: 4.6 ließ den Zuschnitt weg, 5.2 schnitt auf wenige Pixel zu. Wer eine
+  dieser Versionen nutzt, installiert das Plugin neu und startet für schon zugeschnittene Bilder eine neue Prüfung.
+
 ## [0.5.1] — 2026-11-10
 
 ### English
