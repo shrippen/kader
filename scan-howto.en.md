@@ -4,7 +4,7 @@ This guide summarizes what makes the algorithm (`kader.py`,
 `film_scale.py`) reliable — and what slows it down. It is not about what looks
 "nicest" photographically, but about what the detection can actually measure.
 Background and measurements: `bericht-erkennung-2026-09-22.md` (German),
-`roadmap.md` (German).
+`ENTSCHEIDUNGEN.md` (German).
 
 ## Terms: what the capture shows
 

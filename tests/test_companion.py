@@ -809,7 +809,7 @@ class ServerLifecycleTest(unittest.TestCase):
 
 
 class ConfPartsTest(unittest.TestCase):
-    """Roadmap Phase 5: die Einzelfaktoren der Konfidenz sind in der UI-API sichtbar."""
+    """Die Einzelfaktoren der Konfidenz sind in der UI-API sichtbar."""
 
     def test_parts_are_stored_and_exposed(self):
         tmp = tempfile.mkdtemp()

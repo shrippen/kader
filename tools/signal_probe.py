@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Wie gut trennt ein Signal richtige von falschen Crops? (Roadmap Phase 2/3)
+"""Wie gut trennt ein Signal richtige von falschen Crops?
 
 Fuer jedes Referenzbild (tools/eval.py-Rohdaten + Ground Truth) wird eine Reihe von Signalen
 berechnet und als AUC "Treffer > Fehltreffer" ausgegeben: 1.0 = trennt perfekt, 0.5 = Zufall,

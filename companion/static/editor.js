@@ -194,7 +194,7 @@ function renderStrip() {
   strip.scrollLeft = active.offsetLeft - strip.offsetLeft - (strip.clientWidth - active.offsetWidth) / 2;
 }
 
-// Die Faktoren der Konfidenz (siehe roadmap.md): zeigt bei einem falschen "gruenen"
+// Die Faktoren der Konfidenz: zeigt bei einem falschen "gruenen"
 // Ergebnis sofort, welcher Faktor die Fehleinschaetzung verursacht hat.
 const PARTS_EDGES = ['edge_left', 'edge_top', 'edge_right', 'edge_bottom'];   // Rahmenkanten je Rolle (frame_edges.py)
 const PARTS = ['size_agree', 'edge_score', 'exposure_factor', 'roll_factor'];
