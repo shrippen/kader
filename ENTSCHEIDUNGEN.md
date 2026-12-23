@@ -24,7 +24,9 @@ Gegen die Referenzsätze gemessen (September 2026, vor `frame_edges.py`). Ohne n
 - Textur innen/außen am Crop-Rand: AUC 0,32 (Filmrand mit Perforation und Korn ist selbst texturiert).
 - Zweite Kantenlage aus dem Texturprofil (AUC 0,58), Zahl einiger Detektoren (0,72): schwächer als `edge_score`.
 - `film_trust` und Ausreißeranteil je Rolle als Konfidenz: kein Signal (falsche Crops sind oft einig falsch).
-- Logistische Regression über die vier alten Faktoren: schlechter als deren einfaches Mittel.
+- Logistische Regression über die vier alten Faktoren (AUC 0,93): schlechter als `0.5·size_agree + 0.5·edge_score` (0,98).
+- Homogenität außen, Kantenkonsistenz, Farbschritt als Konfidenz-Merkmal: im Rauschen.
+- Zweistufiges Einpassen (Größe aus eingepassten statt Rohboxen): mit Pool kein Gewinn.
 - Statische Rollenmaske, Median-Ausrichtung: zeigt nur die Halterkante; die Bilder sitzen verschieden auf dem Film.
 - Kontrastnormalisierung, Farbkanäle statt Grau: im Rauschen.
 - Gelerntes Kantenmodell, Pixelklassifikator: nicht besser, scheitern an denselben kontrastarmen Bildern. Erneut

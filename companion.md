@@ -10,7 +10,8 @@ Aufbau und Schichten: `ARCHITECTURE.md`.
 - **„Zurück zur Prüfung“** entsperrt und erhöht die Revision. Erneutes Anwenden fasst nur geänderte Bilder an, damit
   Handarbeit in darktable an anderen Bildern bleibt.
 - darktable wendet den Plan über seine eigene API an (`dt.styles`), auf Knopfdruck, ohne Polling.
-- Jede Korrektur steht in `feedback.jsonl`. Sitzungen werden nach 14 Tagen aufgeräumt.
+- Jede Korrektur steht in `feedback.jsonl`. Sitzungen werden nach 14 Tagen aufgeräumt, gesperrte
+  nicht: Ihr Plan wartet noch auf das Anwenden.
 
 ## Server
 
@@ -32,4 +33,5 @@ Gemessen am 2026-09-20 mit darktable 5.6.1 (`darktable-cli`, eigene Config, JPEG
 - `darktable-cli` wendet einen Crop aus der XMP an. Für den Export wird deshalb eine XMP-Kopie mit abgeschalteten
   `crop`- und `clipping`-Einträgen übergeben; das Original bleibt unberührt.
 - Crop-Anteile beziehen sich auf den **gedrehten** Rahmen (EXIF-Orientierung), also direkt auf den Export. Nicht mit
-  `image.width/height` umrechnen.
+  `image.width/height` umrechnen. „Detect & Queue“ (`set_crop`) tut das noch; ob es bei Hochformat-RAWs stimmt, ist
+  ungeprüft (#55).

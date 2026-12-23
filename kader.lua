@@ -22,7 +22,7 @@ script_data.metadata = {
 
 local MOD_LT = "kader"
 
--- Preferences: Gruen/Gelb-Schwellen fuer die Konfidenz (Phase 3, siehe
+-- Preferences: Gruen/Gelb-Schwellen fuer die Konfidenz (siehe
 -- tools/calibrate.py). Standardwerte sind auf den 98 Referenz-Crops
 -- kalibriert: >= t_green -> croppen + gruen, >= t_yellow -> croppen +
 -- gelb (zur Kontrolle), darunter -> NICHT croppen + rot.
