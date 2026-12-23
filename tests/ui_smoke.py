@@ -258,7 +258,7 @@ def check_editor_open(ui):
 def check_editor_side(ui):
     """Konfidenz, Schraeglage und Tilt-Schalter im Editor."""
     pg, first_id = ui.pg, ui.first_id
-    # Phase 5: die vier Konfidenz-Faktoren sind im Editor sichtbar
+    # Die vier Konfidenz-Faktoren sind im Editor sichtbar
     assert pg.locator("#ed-side .cp .progress").count() == 4, "Konfidenz-Faktoren fehlen im Editor"
     # Schraeglage: Messwert und (im Ordnermodus) nur Anzeige, kein Geradestellen-Knopf
     side = pg.inner_text("#ed-side").lower()

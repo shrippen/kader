@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Auswertung des Feedbacks aus der Companion-UI (Roadmap Phase 5).
+"""Auswertung des Feedbacks aus der Companion-UI.
 
 Die Web-UI schreibt pro Sitzung ``state.json`` (erkannter Crop, manuelle Korrektur,
 Gruppe) und ``feedback.jsonl`` (jede Korrektur mit erkanntem Crop, Konfidenz und den
@@ -130,7 +130,7 @@ def _will_apply(state, img):
 
 
 def symptom(row):
-    """Roadmap Phase 0: welches Fehlermuster? Automatisch unterscheidbar sind Groesse und
+    """Welches Fehlermuster? Automatisch unterscheidbar sind Groesse und
     Position; "Nachbarframe" oder "Filmhalterkante" erkennt man nur am Bild selbst."""
     if row["hit"]:
         return "ok"

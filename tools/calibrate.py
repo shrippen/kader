@@ -140,7 +140,7 @@ def apply_to_source(w_named, bias, mu, sigma, t_green, t_yellow):
           f"--t-yellow {t_yellow:.3f}")
 
 
-# ── Phase 4: Vergleich von Konfidenz-Formeln mit Leave-One-Film-Out ──────────────────────────
+# ── Vergleich von Konfidenz-Formeln mit Leave-One-Film-Out ──────────────────────────
 # Alle Kandidaten werden gleich behandelt: Modell UND Schwelle entstehen ohne den gemessenen Film.
 # Fuer angepasste Modelle (LR) entstehen die Trainingsscores selbst per verschachteltem LOFO,
 # damit die Schwelle nicht auf eingepassten (zu guten) Scores gewaehlt wird.
@@ -247,7 +247,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--loo", action="store_true",
-                    help="Formeln per Leave-One-Film-Out vergleichen (Phase 4); braucht --from-json")
+                    help="Formeln per Leave-One-Film-Out vergleichen; braucht --from-json")
     ap.add_argument("--from-json", help="Pipeline-Rohdaten (tools/eval.py --json) statt neuem Lauf")
     ap.add_argument("--target", type=float, default=0.98, help="Ziel-Precision gruen (LOFO)")
     ap.add_argument("--apply", action="store_true",

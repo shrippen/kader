@@ -15,7 +15,7 @@ einen Neustart des Servers ueberlebt ("Pruefung oeffnen" in darktable):
 
 Alle Crops sind normalisiert ``[links, oben, rechts, unten]`` (0..1) und beziehen
 sich auf den (bereits gedrehten) Export-Rahmen. Das ist exakt das
-Koordinatensystem von darktables Crop-Modul (siehe companion-ui-plan.md, Abschnitt 12).
+Koordinatensystem von darktables Crop-Modul (siehe companion.md).
 """
 import copy
 import json

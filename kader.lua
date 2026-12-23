@@ -22,7 +22,7 @@ script_data.metadata = {
 
 local MOD_LT = "kader"
 
--- Preferences: Gruen/Gelb-Schwellen fuer die Konfidenz (Phase 3, siehe
+-- Preferences: Gruen/Gelb-Schwellen fuer die Konfidenz (siehe
 -- tools/calibrate.py). Standardwerte sind auf den 98 Referenz-Crops
 -- kalibriert: >= t_green -> croppen + gruen, >= t_yellow -> croppen +
 -- gelb (zur Kontrolle), darunter -> NICHT croppen + rot.
@@ -900,7 +900,7 @@ end
 
 
 -- ═══ Companion (Web-UI): Review starten, Plan anwenden, Pruefung oeffnen ═══
--- Ablauf (siehe companion-ui-plan.md): "Review starten" uebergibt die Auswahl an
+-- Ablauf (siehe companion.md): "Review starten" uebergibt die Auswahl an
 -- den lokalen Companion-Server (Python) und oeffnet den Browser. Dort wird geprueft
 -- und korrigiert; "Fertig" sperrt die Ansicht und schreibt plan.json. Erst dann
 -- wirkt "Plan anwenden" hier. Die Crops werden weiterhin ausschliesslich ueber
@@ -1189,7 +1189,7 @@ end
 
 -- Setzt einen Crop aus normalisierten Anteilen l,t,r,b (0..1). Die Anteile beziehen
 -- sich auf den gedrehten Rahmen - exakt darktables Crop-Koordinaten (Spike-Ergebnis,
--- companion-ui-plan.md Abschnitt 12) - deshalb NICHT mit image.width/height
+-- companion.md) - deshalb NICHT mit image.width/height
 -- multiplizieren.
 local function set_crop_frac(image, l, t, r, b, angle)
   l = math.max(0, math.min(1, l))

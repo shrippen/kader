@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Wie gut trennt ein Signal richtige von falschen Crops? (Roadmap Phase 2/3)
+"""Wie gut trennt ein Signal richtige von falschen Crops?
 
 Fuer jedes Referenzbild (tools/eval.py-Rohdaten + Ground Truth) wird eine Reihe von Signalen
 berechnet und als AUC "Treffer > Fehltreffer" ausgegeben: 1.0 = trennt perfekt, 0.5 = Zufall,
 < 0.5 = das Signal ist bei Fehltreffern sogar HOEHER als bei Treffern (irrefuehrend).
 
-Enthalten sind die vorhandenen Faktoren der Konfidenz, Werte aus dem Detektor sowie zwei in
-Phase 2 neu getestete, vom Helligkeitsgradienten unabhaengige Inhaltssignale:
+Enthalten sind die vorhandenen Faktoren der Konfidenz, Werte aus dem Detektor sowie zwei
+neu getestete, vom Helligkeitsgradienten unabhaengige Inhaltssignale:
   content   Textur (lokale Standardabweichung) direkt INNEN vs. AUSSEN am Crop-Rand
   agree     Uebereinstimmung der Randlage mit einer unabhaengig aus dem Texturprofil gefundenen Kante
-sowie zwei Phase-3-Kandidaten (Position gegenueber dem Film-Zentrum).
+sowie zwei weitere Kandidaten (Position gegenueber dem Film-Zentrum).
 
   tools/eval.py --json /tmp/eval.json      # Rohdaten erzeugen
   tools/signal_probe.py /tmp/eval.json
@@ -107,10 +107,10 @@ def main():
             "exposure_factor": parts.get("exposure_factor"), "n_strategien": int(n_agree[0]) if n_agree else 0,
             "geom_score": r.get("geom_score"), "evidence.edge": evd.get("edge"),
             "evidence.interior": evd.get("interior"), "evidence.exterior": evd.get("exterior"),
-            "content (Phase 2)": content, "agree (Phase 2)": agree,
-            "pos_naehe_filmzentrum (Phase 3)": -max(abs((r["x"] + r["width"] / 2) / r["_img_w"] - cx),
-                                                     abs((r["y"] + r["height"] / 2) / r["_img_h"] - cy)),
-            "outlier_anteil_film (Phase 3)": -sum(1 for q in films[film] if (q.get("_conf_parts") or {}).get("size_agree", 1) < 0.8) / len(films[film]),
+            "content": content, "agree": agree,
+            "pos_naehe_filmzentrum": -max(abs((r["x"] + r["width"] / 2) / r["_img_w"] - cx),
+                                           abs((r["y"] + r["height"] / 2) / r["_img_h"] - cy)),
+            "outlier_anteil_film": -sum(1 for q in films[film] if (q.get("_conf_parts") or {}).get("size_agree", 1) < 0.8) / len(films[film]),
         }))
     H = [f for h, f in feats if h]
     M = [f for h, f in feats if not h]

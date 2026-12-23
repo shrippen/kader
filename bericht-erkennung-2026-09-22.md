@@ -5,7 +5,7 @@ Alle Zahlen sind selbst gemessen; die Skripte liegen im Sitzungs-Scratchpad und 
 
 **Kurzfassung.** Die Trefferquote ist nicht das Problem — sie lässt sich mit keinem der geprüften Mittel
 nennenswert über 87,5 % heben, und die Obergrenze liegt ohnehin nur bei 93,4 %. Das Problem ist die
-Konfidenz, genau wie es die Roadmap beschreibt. Eine Änderung behebt das messbar: Rollen ohne bestätigten
+Konfidenz, wie vermutet. Eine Änderung behebt das messbar: Rollen ohne bestätigten
 Perforationstakt dürfen nicht mehr grün werden. Damit steigt die Präzision der Grünen von 93,4 % auf
 96,0 %, die Fläche unter der ROC von 0,749 auf 0,835 — und **98 % Präzision wird zum ersten Mal überhaupt
 erreichbar** (vorher: bei keiner Schwelle). Der Patch liegt fertig vor, 83 Tests grün.
@@ -51,7 +51,7 @@ Von den 11 Rollen ohne Maßstab liefern 6 überhaupt keinen Takt (Abschnitt 2.4)
 
 Die 172 Bilder ohne Maßstab stellen 35 der 80 falschen Grünen. Allein die Rolle *07.07.2014 – Leipzig*
 liefert 23 grüne Ergebnisse, von denen **kein einziges** richtig ist (Konfidenz-Median 0,66). Das ist
-genau der Fall, den die Roadmap als „Konfidenz lügt" beschreibt.
+genau der Fall „Konfidenz lügt".
 
 ---
 

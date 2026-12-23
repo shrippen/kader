@@ -4,8 +4,7 @@ Warum ohne Crop: ``darktable-cli`` wendet die Historie der XMP an. Waere dort
 schon ein Crop drin (etwa aus einem frueheren Lauf), wuerde die Erkennung auf
 einem bereits zugeschnittenen Rahmen laufen. Wir kopieren deshalb die XMP in den
 Sitzungsordner, setzen alle Crop-Eintraege auf ``enabled="0"`` und uebergeben die
-Kopie explizit. Das Original bleibt unberuehrt (siehe companion-ui-plan.md,
-Abschnitt 12).
+Kopie explizit. Das Original bleibt unberuehrt (siehe companion.md).
 """
 import glob
 import os

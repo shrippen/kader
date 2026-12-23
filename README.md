@@ -278,7 +278,7 @@ Grenzen der Ziele (ehrlicher Stand):
   „Einstellungen → Speicher → beim Start nach aktualisierten XMP-Dateien suchen“ einschalten und neu starten, oder
   das Plugin nehmen. Das Ergebnis nennt solche Bilder (schreibgeschützter Blick in `library.db`) und warnt, wenn
   darktable währenddessen läuft (es kann die XMP dann mit seinem Stand überschreiben).
-- **Capture One** wird nicht unterstützt (zurückgestellt, siehe [`roadmap-standalone.md`](roadmap-standalone.md)).
+- **Capture One** wird nicht unterstützt (zurückgestellt, siehe [`ENTSCHEIDUNGEN.md`](ENTSCHEIDUNGEN.md)).
 
 ### RAW-Konverter
 
@@ -291,7 +291,7 @@ Grenzen der Ziele (ehrlicher Stand):
 `auto` wählt das Werkzeug, dessen Sidecars neben den RAWs liegen, sonst den ersten verfügbaren in der Reihenfolge der
 Tabelle. Eine Sitzung nutzt genau einen Konverter, damit alle Bilder einer Rolle denselben Rahmen haben. Die Erkennung
 funktioniert auch auf nicht invertierten Negativen, ist dort aber etwas schwächer (Trefferquote 84 % gegen 87 % auf
-entwickelten Bildern, siehe `roadmap.md`, Nachtrag 2026-09-22).
+entwickelten Bildern).
 
 ### Terminal-Statusanzeige (`--tui`)
 
@@ -405,7 +405,7 @@ auf eine andere Karte wechselt sofort (solange die Sitzung nicht gesperrt ist); 
 einem anderen Ziel fertig, weist ein Hinweis darauf hin, dass dessen Dateien liegen bleiben.
 
 Sitzungen liegen in `~/.cache/kader/` und werden nach 14 Tagen aufgeräumt
-(`kader cleanup`). Details und Entwurf: [`companion-ui-plan.md`](companion-ui-plan.md).
+(`kader cleanup`). Details: [`companion.md`](companion.md).
 
 ### Schräglage
 
@@ -434,8 +434,8 @@ Kante) von deiner Referenz liegen (gesamt und je Gruppe), und Kacheln tragen die
 nur akzeptieren, was du gesehen hast). **Fertig** schreibt Korrekturen und bestätigte Crops nach `review_data/reviews.json`
 (`git diff` zeigt die Änderungen). Danach messen: `tools/eval.py`.
 
-Messen und kalibrieren (Roadmap): `tools/eval.py` (Trefferquote, Leave-One-Film-Out, Tuning/Holdout), `tools/calibrate.py --loo --from-json <eval.json>` (Formelvergleich), `tools/signal_probe.py` (Trennschärfe einzelner Signale), `tools/build_feedback_gt.py` (Companion-Sitzungen als Referenzen; die Bilder bleiben lokal).
-Feedback auswerten (Roadmap Phase 5): `.venv/bin/python tools/feedback_report.py` (vor dem Aufräumen nach 14 Tagen).
+Messen und kalibrieren: `tools/eval.py` (Trefferquote, Leave-One-Film-Out, Tuning/Holdout), `tools/calibrate.py --loo --from-json <eval.json>` (Formelvergleich), `tools/signal_probe.py` (Trennschärfe einzelner Signale), `tools/build_feedback_gt.py` (Companion-Sitzungen als Referenzen; die Bilder bleiben lokal).
+Feedback auswerten: `.venv/bin/python tools/feedback_report.py` (vor dem Aufräumen nach 14 Tagen).
 
 ## Testen
 
@@ -474,7 +474,8 @@ saubere Ende (benötigt `rich`, sonst übersprungen).
 | `pyproject.toml` | Python-Paket, Befehl `kader` |
 | `tests/` | Unit-/Integrationstests, Lua-Stub, Browser-Smoke-Test |
 | `install.sh` | Installation (`--standalone`: ohne darktable) |
-| `roadmap-standalone.md` | Roadmap zur Unabhängigkeit von darktable, Stand und Namensvorschläge |
+| `companion.md` | Ablauf und Server des Companions, Befunde zu darktables Crop |
+| `ENTSCHEIDUNGEN.md` | Entscheidungen und verworfene Erkennungsansätze samt Grund |
 | `scan-howto.md` / `scan-howto.en.md` | Wie man Negative scannt, damit die Erkennung gut funktioniert (deutsch/englisch) |
 
 ## Hinweis auf neue Versionen
@@ -492,7 +493,7 @@ samt Schalter ab.
 
 Das Projekt heißt „Kader“; Paket, Befehl, Cache-/Konfigurationsordner, darktable-Plugin und Repository
 (`git.arianw.de/shrippen/kader`) tragen diesen Namen. Begründung der Wahl:
-[`roadmap-standalone.md`, Phase 4](roadmap-standalone.md#namensvorschläge).
+[`ENTSCHEIDUNGEN.md`](ENTSCHEIDUNGEN.md#produkt).
 
 ## License
 
