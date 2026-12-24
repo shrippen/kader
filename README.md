@@ -371,10 +371,10 @@ Im Plugin-Bereich von darktable zeigt eine große Statuszeile, ob der Server **s
 **Zurücksetzen:** Der Knopf **Crop & Farben zurücksetzen** im Plugin-Bereich schaltet bei allen selektierten Bildern das Crop-Modul aus und leert die Farblabels rot/gelb/grün (blau/lila bleiben unangetastet). Er verlangt zwei Klicks binnen 6 Sekunden. Die History behält einen zusätzlichen Schritt „Crop aus“ (die Lua-API kann keine History-Einträge löschen).
 
 ### Ohne Web-UI
-Braucht die Python-Installation.
+Nur Linux, braucht die Python-Installation.
 
 1. Bilder in der Hellkammer auswählen → **Detect & Queue** (auch als Tastenkürzel, Voreinstellungen → Tastatur).
-2. **Apply all queued now**, oder die Bilder in der Dunkelkammer öffnen → **Apply crop to current image**.
+2. **Apply all queued now**, oder die Bilder in der Dunkelkammer öffnen: Dabei wird der Crop angewendet.
 3. **Undo crop** schaltet den Crop wieder aus.
 
 ### Voreinstellungen
