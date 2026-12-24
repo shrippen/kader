@@ -179,13 +179,11 @@ Panel „Kader“.
 
 Manuelle Installation:
 
-1. `kader.lua` nach `~/.config/darktable/lua/` kopieren
-2. `kader.py` nach `~/.config/darktable/lua/` kopieren und `chmod +x`
-3. Falls `~/.config/darktable/lua/init.lua` existiert: `require "kader"` anfügen
-4. Falls nicht: `init.lua` mit diesem Inhalt erstellen:
-   ```lua
-   require "kader"
-   ```
+1. `kader.lua`, `kader_wrapper.py`, `kader.py`, `film_scale.py`, `frame_edges.py`, `film_consensus.py`,
+   `crop_reasons.py`, `crop_rating.py` und den Ordner `companion/` nach
+   `~/.config/darktable/lua/contrib/kader/` kopieren.
+2. OpenCV, NumPy und Pillow für das Python installieren, das das Plugin startet.
+3. darktable neu starten und im Script Manager `contrib → Kader` einschalten.
 
 ## Nutzung ohne darktable
 
@@ -230,6 +228,7 @@ kader open ~/Scans --target xmp --films 33 34 --converter rawpy --out ~/Export -
 | `--no-browser` | Browser nicht öffnen (URL steht in der Ausgabe) | aus |
 | `--idle-minutes` | Server endet nach so viel Leerlauf | 30 |
 | `--tui` | Terminal-Statusanzeige statt nur der URL (siehe unten) | aus |
+| `--window` | kleines Statusfenster (Tk), wie in der App; nicht mit `--tui` | aus |
 | `--bind` | Lauschadresse; im Netzwerk erreichbar machen (siehe unten, Sicherheitshinweis beachten) | `127.0.0.1` |
 
 ### Ziele
@@ -371,24 +370,20 @@ Im Plugin-Bereich von darktable zeigt eine große Statuszeile, ob der Server **s
 
 **Zurücksetzen:** Der Knopf **Crop & Farben zurücksetzen** im Plugin-Bereich schaltet bei allen selektierten Bildern das Crop-Modul aus und leert die Farblabels rot/gelb/grün (blau/lila bleiben unangetastet). Er verlangt zwei Klicks binnen 6 Sekunden. Die History behält einen zusätzlichen Schritt „Crop aus“ (die Lua-API kann keine History-Einträge löschen).
 
-### Einzelbild
-1. Bild in der Dunkelkammer öffnen
-2. Auf "Einzelbild zuschneiden" klicken
-3. Oder Tastenkürzel verwenden (in Voreinstellungen → Tastatur zuweisen)
+### Ohne Web-UI
+Braucht die Python-Installation.
 
-### Mehrere Bilder
-1. Bilder in der Hellkammer auswählen (Strg/Klick)
-2. In der Dunkelkammer "Alle ausgewählten zuschneiden" klicken
-3. Ergebnis prüfen: 🔴 Rot = Kontrolle nötig, 🟢 Grün = OK
+1. Bilder in der Hellkammer auswählen → **Detect & Queue** (auch als Tastenkürzel, Voreinstellungen → Tastatur).
+2. **Apply all queued now**, oder die Bilder in der Dunkelkammer öffnen → **Apply crop to current image**.
+3. **Undo crop** schaltet den Crop wieder aus.
 
 ### Voreinstellungen
-Unter **Voreinstellungen → Lua → Kader**:
+Unter den Lua-Optionen von darktable:
 
 | Einstellung | Beschreibung | Standard |
 |-------------|-------------|----------|
-| Pfad zum Python-Skript | Pfad zu `kader.py` | `kader.py` |
-| Konfidenz-Schwelle | Schwelle für Markierung (0.0–1.0) | `0.7` |
-| Filmformat | 35mm, 6x6, 6x4.5, 6x7, 6x9 | `35mm` |
+| Auto Crop: Gruen-Schwelle | ab dieser Konfidenz zuschneiden und grün markieren | `0.50` |
+| Auto Crop: Gelb-Schwelle | ab dieser Konfidenz zuschneiden und gelb markieren; darunter kein Crop (rot) | `0.30` |
 
 ## Web-UI
 
@@ -423,7 +418,7 @@ in die Datei, **`xmp`** und **`rawtherapee`** schreiben ihn in den Sidecar (`crs
 **Algorithmus testen und Ground Truth erzeugen (ohne darktable):**
 
 ```bash
-./start_review_gui.sh                 # analysiert Testphotos/ mit derselben Pipeline wie in darktable
+./start_review_gui.sh                 # analysiert Testphotos/ (lokal, nicht im Repo) mit derselben Pipeline wie in darktable
 ./start_review_gui.sh --films 33 34   # nur diese Rollen (z. B. noch ungelabelte)
 ./start_review_gui.sh --resume        # letzte Ordner-Sitzung fortsetzen (keine Neuanalyse)
 ```
@@ -468,7 +463,7 @@ saubere Ende (benötigt `rich`, sonst übersprungen).
 | `companion/programs.py` | darktable/RawTherapee finden (auch Windows-Installationsordner) und starten |
 | `companion/dtconfig.py`, `companion/dtplugin.py` | darktables Konfiguration lesen; Plugin aus der App einrichten |
 | `companion/tui.py` | Terminal-Statusanzeige (`--tui`), nur eigenständige Nutzung |
-| `companion/static/vendor/` | Kante 1.7 (Web-Build, unverändert vendort; Herkunft in `VERSION`); Aktualisieren: `tools/sync-kante.sh` |
+| `companion/static/vendor/` | Kante 1.13 (Web-Build, unverändert vendort; Herkunft in `VERSION`); Aktualisieren: `tools/sync-kante.sh` |
 | `companion/kante_tokens.py` | Kante-Farben und Größen für Tk und TUI, erzeugt von `tools/gen_kante_tokens.py` (nicht von Hand ändern) |
 | `kader.lua` | darktable-Integration (Lua-Plugin) |
 | `pyproject.toml` | Python-Paket, Befehl `kader` |
@@ -488,6 +483,10 @@ Dafür ruft Kader höchstens einmal am Tag `https://shrippen.github.io/versions.
 Angaben über dich, deine Bilder oder deine Installation. Antwort und Zeitpunkt stehen in `updates.json` im
 Einstellungsordner (Linux `~/.config/kader/`, Windows `%APPDATA%\kader\`). `KADER_UPDATE_CHECK=0` schaltet die Abfrage
 samt Schalter ab.
+
+## Weitere Dokumente
+
+[`ARCHITECTURE.md`](ARCHITECTURE.md) (Aufbau und Schichten), [`CHANGELOG.md`](CHANGELOG.md) (Änderungen).
 
 ## Name
 
